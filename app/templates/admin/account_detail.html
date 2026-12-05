@@ -1,0 +1,103 @@
+{% extends "layouts/admin.html" %}
+{% from "partials/macros.html" import icon, badge, render_field, detail %}
+{% block title %}{{ account.full_name }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Account detail{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb">
+  <a href="{{ url_for('admin.accounts') }}">Accounts</a>
+  <span>/</span>
+  <span>{{ account.full_name }}</span>
+</div>
+{% endblock %}
+{% block page_title %}{{ account.full_name }}{% endblock %}
+{% block page_sub %}
+<p class="sub">{{ account.email }} &middot; {{ account.role_label }}</p>
+{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('admin.accounts') }}">{{ icon('arrow-left', 'icon icon-sm') }} All accounts</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('user-cog', 'icon') }} Edit account</h3></div>
+    <form class="card-body" method="post" action="{{ url_for('admin.account_update', user_id=account.id) }}">
+      {{ form.hidden_tag() }}
+      <div class="grid grid-2">
+        {{ render_field(form.first_name) }}
+        {{ render_field(form.middle_name, placeholder='Optional') }}
+      </div>
+      <div class="grid grid-2">
+        {{ render_field(form.last_name) }}
+        {{ render_field(form.phone, placeholder='e.g. 0917 000 0000') }}
+      </div>
+      {{ render_field(form.email) }}
+      <div class="grid grid-2">
+        {{ render_field(form.role) }}
+        {{ render_field(form.status) }}
+      </div>
+      {{ render_field(form.barangay) }}
+      {{ render_field(form.password, placeholder='Leave blank to keep the current password',
+                     help='Set or reset this account password. Minimum 8 characters.') }}
+      <button class="btn" type="submit">{{ icon('save', 'icon icon-sm') }} Save changes</button>
+    </form>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('badge-check', 'icon') }} Account summary</h3>
+        {{ badge(account.status_label, account.status_tone, True) }}
+      </div>
+      <div class="card-body">
+        <div class="detail-list">
+          {{ detail('Full name', account.full_name) }}
+          {{ detail('Email address', account.email) }}
+          {{ detail('Mobile number', account.phone or '-') }}
+          {{ detail('Role', account.role_label) }}
+          {{ detail('Barangay', account.barangay or '-') }}
+          {{ detail('Verified', 'Yes' if account.is_verified else 'No') }}
+          {{ detail('Registered', account.created_at | human_date) }}
+          {{ detail('Last login', account.last_login_at | human_date if account.last_login_at else 'Never') }}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('shield-alert', 'icon') }} Account status</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('admin.account_status', user_id=account.id) }}">
+        {{ status_form.hidden_tag() }}
+        {{ render_field(status_form.status) }}
+        {{ render_field(status_form.reason, placeholder='Optional note shown to the account holder', rows=3) }}
+        {% if account.id == current_user.id %}
+        <div class="notice notice-warn">{{ icon('info') }} <span>This is your own account. You cannot change its status.</span></div>
+        {% else %}
+        <button class="btn btn-block" type="submit" data-confirm="Update the status of this account?">{{ icon('refresh-ccw', 'icon icon-sm') }} Update status</button>
+        {% endif %}
+      </form>
+    </div>
+
+    {% if account.is_owner %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('building-2', 'icon') }} Listings</h3></div>
+      {% if properties %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for prop in properties %}
+        <li>
+          <span class="stat-icon">{{ icon('home') }}</span>
+          <div class="grow">
+            <span class="strong">{{ prop.name }}</span>
+            <div class="muted" style="font-size:.8rem">{{ prop.location_label }} &middot; {{ prop.available_room_count }} available</div>
+          </div>
+          {{ badge('Published' if prop.is_active else 'Unpublished', 'success' if prop.is_active else 'muted') }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body"><p class="muted mb-0">This owner has no listings yet.</p></div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

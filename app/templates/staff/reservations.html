@@ -1,0 +1,63 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, pagination %}
+{% block title %}Reservations - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Reservations{% endblock %}
+{% block page_title %}Reservation requests{% endblock %}
+{% block page_sub %}<p class="sub">Reservations for your assigned listings. You can review them and act within your permissions.</p>{% endblock %}
+
+{% block content %}
+<div class="tabs mb-2">
+  <a class="tab {{ 'active' if not status }}" href="{{ url_for('staff.reservations', property_id=property_id or None) }}">All ({{ counts.values() | sum }})</a>
+  {% for value in C.RESERVATION_STATUSES %}
+  <a class="tab {{ 'active' if status == value }}" href="{{ url_for('staff.reservations', status=value, property_id=property_id or None) }}">{{ C.RESERVATION_STATUS_LABELS[value] }} ({{ counts[value] }})</a>
+  {% endfor %}
+</div>
+
+{% if properties | length > 1 %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('staff.reservations') }}">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All assigned listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Filter</button></div>
+</form>
+{% endif %}
+
+{% if reservations %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Reference</th><th>Seeker</th><th>Listing</th><th>Room</th><th class="num">Occupants</th><th>Move-in</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for r in reservations %}
+        <tr>
+          <td class="mono">{{ r.reference_code }}</td>
+          <td>
+            <a class="strong" href="{{ url_for('staff.reservation_detail', reservation_id=r.id) }}">{{ r.tenant.short_name }}</a>
+            <div class="muted" style="font-size:.78rem">{{ r.tenant.email }}</div>
+          </td>
+          <td>{{ r.listing.name }}</td>
+          <td>{{ r.room.display_name if r.room else (r.assigned_room.display_name if r.assigned_room else 'To be assigned') }}</td>
+          <td class="num">{{ r.occupants }}</td>
+          <td>{{ r.move_in_date | human_date }}</td>
+          <td>{{ badge(r.status_label, r.status_tone) }}</td>
+          <td class="text-right"><a class="btn btn-outline btn-sm" href="{{ url_for('staff.reservation_detail', reservation_id=r.id) }}">{{ icon('eye', 'icon icon-sm') }} Review</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ pagination(page, 'staff.reservations') }}
+{% else %}
+{{ empty_state('No reservations', 'Reservation requests for your listings will appear here.', 'bookmark') }}
+{% endif %}
+{% endblock %}

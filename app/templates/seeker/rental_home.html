@@ -1,0 +1,144 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
+{% block title %}My rental home - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}My rental home{% endblock %}
+{% block page_title %}My rental home{% endblock %}
+{% block page_sub %}<p class="sub">{{ prop.name }} &middot; {{ room.display_name if room else '' }} &middot; {{ prop.location_label }}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.calendar') }}">{{ icon('calendar-days', 'icon icon-sm') }} Schedule</a>
+  <a class="btn" href="{{ url_for('seeker.payments') }}">{{ icon('receipt', 'icon icon-sm') }} Payments</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-4 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('wallet') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ agreement.monthly_rent | peso_short }}</div><div class="stat-label">Monthly rent</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_total | peso_short }}</div><div class="stat-label">Outstanding balance</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('calendar-clock') }}</span>
+    <div class="stat-body">
+      <div class="stat-value">{{ next_payment.due_date | human_date if next_payment else 'Cleared' }}</div>
+      <div class="stat-label">Next due date</div>
+    </div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('users') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ occupants | length }} / {{ room.capacity if room else '-' }}</div><div class="stat-label">Room occupants</div></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('file-text', 'icon') }} Rental agreement</h3>
+      {{ badge(agreement.status_label, 'success') }}
+    </div>
+    <div class="card-body">
+      <div class="detail-list">
+        {{ detail('Property', prop.name) }}
+        {{ detail('Room', room.display_name if room else '-') }}
+        {{ detail('Monthly rent', agreement.monthly_rent | peso) }}
+        {{ detail('Start date', agreement.start_date | human_date) }}
+        {{ detail('End date', agreement.end_date | human_date if agreement.end_date else 'Open-ended') }}
+      </div>
+      {% if agreement.terms %}
+      <div class="mt-2">
+        <div class="section-title">Terms</div>
+        <p class="muted mb-0" style="font-size:.85rem">{{ agreement.terms }}</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('home', 'icon') }} My room</h3></div>
+      <div class="card-body">
+        {% if room %}
+        <div class="detail-list">
+          {{ detail('Room', room.display_name) }}
+          {{ detail('Floor', room.floor or '-') }}
+          {{ detail('Capacity', room.capacity) }}
+          {{ detail('Room type', room.room_type.name if room.room_type else '-') }}
+        </div>
+        {% else %}
+        <p class="muted mb-0">Room details are not available.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('users', 'icon') }} Occupants</h3>
+        <span class="badge badge-outline">{{ occupants | length }}</span>
+      </div>
+      {% if occupants %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for occ in occupants %}
+        <li>
+          <span class="avatar avatar-sm">{{ occ.tenant.initials }}</span>
+          <div class="grow">
+            <span class="strong">{{ occ.tenant.short_name }}</span>
+            <div class="muted" style="font-size:.8rem">Moved in {{ occ.move_in_date | human_date if occ.move_in_date else 'N/A' }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty_state('No other occupants', 'You are the only recorded occupant of this room.', 'user') }}
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('receipt', 'icon') }} Recent billing</h3>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.payments') }}">All payments</a>
+    </div>
+    {% if payments %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for p in payments[:4] %}
+      <li>
+        <span class="stat-icon">{{ icon('wallet') }}</span>
+        <div class="grow">
+          <span class="strong">{{ p.period_label or p.billing_period }}</span>
+          <div class="muted" style="font-size:.8rem">Due {{ p.due_date | human_date }} &middot; balance {{ p.balance | peso }}</div>
+        </div>
+        {{ badge(p.status_label, p.status_tone) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No billing yet', 'Your monthly rent statements will appear here.', 'wallet') }}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('phone', 'icon') }} Your landlord / property team</h3></div>
+    <div class="card-body">
+      {% if landlord %}
+      <div class="row-center mb-2">
+        <span class="avatar">{{ landlord.initials }}</span>
+        <div>
+          <div class="strong">{{ landlord.full_name }}</div>
+          <div class="muted" style="font-size:.8rem">{{ landlord.role_label }}</div>
+        </div>
+      </div>
+      <div class="detail-list">
+        {{ detail('Email', landlord.email) }}
+        {{ detail('Mobile', landlord.phone or '-') }}
+      </div>
+      {% else %}
+      <p class="muted mb-0">Contact details are not available.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

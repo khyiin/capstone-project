@@ -1,0 +1,176 @@
+{# ==========================================================================
+   Reusable Jinja macros. Import with:
+     {% from "partials/macros.html" import icon, badge, score_ring, ... %}
+   ========================================================================== #}
+
+{% macro icon(name, cls='icon') -%}
+<i data-lucide="{{ name }}" class="{{ cls }}" aria-hidden="true"></i>
+{%- endmacro %}
+
+{% macro badge(text, tone='muted', with_dot=False) -%}
+<span class="badge badge-{{ tone }}">{% if with_dot %}<span class="dot"></span>{% endif %}{{ text }}</span>
+{%- endmacro %}
+
+{% macro sample_flag() -%}
+<span class="sample-flag" title="This record is clearly-labelled sample data">Sample data</span>
+{%- endmacro %}
+
+{% set BAND_SLUGS = {'Excellent match': 'excellent', 'Good match': 'good', 'Fair match': 'fair', 'Low match': 'low'} %}
+
+{% macro score_ring(result, size='') -%}
+{% set slug = BAND_SLUGS.get(result.band, 'good') %}
+<div class="score-ring {{ 'score-ring-sm' if size == 'sm' }} band-{{ slug }}" style="--pct: {{ result.percentage }}"
+     role="img" aria-label="Suitability {{ result.percentage }} percent, {{ result.band }}">
+  <span>{{ result.percentage }}%</span>
+</div>
+{%- endmacro %}
+
+{% macro score_panel(result) -%}
+<div class="score">
+  {{ score_ring(result) }}
+  <div class="score-meta">
+    <div class="score-band">{{ result.band }}</div>
+    <div class="muted" style="font-size:.82rem">{{ result.summary }}</div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro factor_list(result) -%}
+<div class="mt-2">
+  {% for f in result.factors %}
+  {% set slug = {'excellent': 'excellent', 'good': 'good', 'partial': 'fair', 'fair': 'fair', 'mismatch': 'low', 'low': 'low', 'unknown': 'fair'}.get(f.state, 'good') %}
+  <div class="factor-row">
+    <span class="factor-name">{{ f.label }}</span>
+    <span class="factor-score">{% if f.applicable %}{{ (f.score * 100) | round(0) | int }}%{% else %}n/a{% endif %}</span>
+    <span class="factor-bar factor-{{ slug }}"><span style="width: {{ (f.score * 100) | round(0) | int if f.applicable else 0 }}%"></span></span>
+    <span class="factor-detail">{{ f.detail }}</span>
+  </div>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro stars(value, cls='rating') -%}
+<span class="{{ cls }}" aria-label="{{ value }} out of 5">
+  {% for i in range(1, 6) %}
+    <i data-lucide="star" class="icon {{ '' if i <= value else 'rating-empty' }}"></i>
+  {% endfor %}
+</span>
+{%- endmacro %}
+
+{% macro favorite_button(prop) -%}
+<form class="fav-float" method="post" action="{{ url_for('seeker.toggle_favorite', property_id=prop.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  <button class="fav-btn {{ 'active' if prop.id in favorite_ids }}" type="submit"
+          aria-label="{{ 'Remove from favorites' if prop.id in favorite_ids else 'Save to favorites' }}"
+          title="{{ 'Saved to favorites' if prop.id in favorite_ids else 'Save to favorites' }}">
+    {{ icon('heart') }}
+  </button>
+</form>
+{%- endmacro %}
+
+{% macro property_card(prop, with_compare=False, score=None, room=None) -%}
+{% set card_room = room or prop.reservable_room or (prop.rooms[0] if prop.rooms else none) %}
+{% set detail_url = url_for('seeker.property_detail', property_id=prop.id, room_id=card_room.id if card_room else none) %}
+<article class="property-card">
+  <div class="property-thumb">
+    <a class="thumb-link" href="{{ detail_url }}">
+      {% if prop.primary_photo %}
+        <img src="{{ prop.primary_photo }}" alt="{{ prop.name }}" loading="lazy">
+      {% else %}
+        <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
+      {% endif %}
+    </a>
+    <div class="thumb-badges">
+      <span class="badge badge-navy">{{ prop.type_label }}</span>
+      {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
+    </div>
+    {{ favorite_button(prop) }}
+    {% if score %}<div class="thumb-score">{{ score_ring(score, 'sm') }}</div>{% endif %}
+  </div>
+  <div class="property-body">
+    <h3 class="property-title">
+      <a href="{{ detail_url }}">{{ prop.name }}</a>
+    </h3>
+    {% if card_room %}<div class="strong" style="font-size:.88rem">Room {{ card_room.room_number }}</div>{% endif %}
+    <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}</div>
+    <div class="property-price">{{ card_room.monthly_price | peso if card_room else prop.price_label }} <small>/ month</small></div>
+    <div class="property-meta">
+      {% if card_room %}
+      <span class="chip chip-sm">{{ card_room.floor or 'Floor not specified' }}</span>
+      <span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ card_room.open_slots }} / {{ card_room.capacity }} slots</span>
+      {% else %}
+      <span class="chip chip-sm">{{ prop.available_room_count }} available</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="property-actions">
+    <a class="btn btn-outline btn-sm grow" href="{{ detail_url }}">{{ icon('eye', 'icon icon-sm') }} View room</a>
+    {% if with_compare %}
+    <label class="compare-toggle">
+      <input type="checkbox" name="ids" value="{{ prop.id }}">
+      <span>Compare</span>
+    </label>
+    {% endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro render_field(field, placeholder='', help='', rows=None) -%}
+{% set base = 'select' if field.type == 'SelectField' else ('textarea' if field.type == 'TextAreaField' else 'input') %}
+{% if field.type == 'BooleanField' %}
+<div class="field">
+  <label class="checkbox-row">
+    {{ field() }}
+    <span><span class="strong">{{ field.label.text }}</span>{% if help %}<span class="help" style="display:block">{{ help }}</span>{% endif %}</span>
+  </label>
+</div>
+{% else %}
+<div class="field">
+  {{ field.label(class='label') }}
+  {{ field(class=base, placeholder=placeholder, rows=rows) }}
+  {% if field.errors %}
+  <div class="errors">{% for e in field.errors %}<div>{{ e }}</div>{% endfor %}</div>
+  {% endif %}
+  {% if help %}<div class="help">{{ help }}</div>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro pagination(pag, endpoint) -%}
+{% if pag.pages and pag.pages > 1 %}
+{% set q = request.args.to_dict(flat=True) %}
+<nav class="pagination" aria-label="Pagination">
+  {% if pag.has_prev %}
+    {% set _ = q.update({'page': pag.prev_num}) %}
+    <a href="{{ url_for(endpoint, **q) }}">Previous</a>
+  {% else %}<span class="disabled">Previous</span>{% endif %}
+  {% for p in pag.iter_pages(left_edge=1, left_current=1, right_current=2, right_edge=1) %}
+    {% if p %}
+      {% set _ = q.update({'page': p}) %}
+      {% if p == pag.page %}<span class="current">{{ p }}</span>
+      {% else %}<a href="{{ url_for(endpoint, **q) }}">{{ p }}</a>{% endif %}
+    {% else %}<span class="disabled">…</span>{% endif %}
+  {% endfor %}
+  {% if pag.has_next %}
+    {% set _ = q.update({'page': pag.next_page}) %}
+    <a href="{{ url_for(endpoint, **q) }}">Next</a>
+  {% else %}<span class="disabled">Next</span>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro empty_state(title, message, icon_name='inbox') -%}
+<div class="empty">
+  <div class="empty-icon">{{ icon(icon_name, 'icon-xl') }}</div>
+  <h3>{{ title }}</h3>
+  <p class="muted">{{ message }}</p>
+</div>
+{%- endmacro %}
+
+{% macro detail(label, value) -%}
+<div class="detail-item">
+  <div class="detail-label">{{ label }}</div>
+  <div class="detail-value">{{ value }}</div>
+</div>
+{%- endmacro %}

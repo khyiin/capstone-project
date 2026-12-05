@@ -1,0 +1,18 @@
+{# Flash message stack. Expects ``get_flashed_messages(with_categories=true)``. #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flash-wrap" role="status" aria-live="polite">
+    {% for category, message in messages %}
+      {% set tone = {'success': 'success', 'error': 'danger', 'danger': 'danger', 'warning': 'warning', 'info': 'info', 'message': 'info'}.get(category, 'info') %}
+      {% set icon_name = {'success': 'check-circle-2', 'danger': 'alert-circle', 'warning': 'alert-triangle', 'info': 'info'}.get(tone, 'info') %}
+      <div class="alert alert-{{ tone }} flash" data-flash>
+        <span class="alert-icon"><i data-lucide="{{ icon_name }}" class="icon"></i></span>
+        <div class="grow">{{ message }}</div>
+        <button type="button" class="btn-ghost btn-icon" data-flash-close aria-label="Dismiss">
+          <i data-lucide="x" class="icon icon-sm"></i>
+        </button>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}

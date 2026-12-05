@@ -1,0 +1,246 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, badge, sample_flag, render_field, empty_state, property_card, favorite_button, score_panel, factor_list, score_ring %}
+{% set dash = current_user.is_authenticated and current_user.is_seeker %}
+{% block title %}{{ prop.name }}{% if room %} - Room {{ room.room_number }}{% endif %} - {{ APP_NAME }}{% endblock %}
+{% block page_title %}{{ prop.name }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ prop.location_label }}</p>{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block content %}
+<div class="{{ '' if dash else 'container' }}" {% if not dash %}style="padding-top:1.75rem;padding-bottom:1rem"{% endif %}>
+
+  {% if not dash %}
+  <div class="breadcrumb mb-1">
+    <a href="{{ url_for('main.index') }}">Home</a> <span>/</span>
+    <a href="{{ url_for('seeker.search') }}">Explore</a> <span>/</span>
+    <span>{{ prop.name }}{% if room %} / Room {{ room.room_number }}{% endif %}</span>
+  </div>
+  {% endif %}
+
+  <div class="grid" style="grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); align-items: start; gap: 1.5rem;">
+    <div class="stack">
+      <div class="card">
+        <div class="card-body">
+          <div class="detail-photo">
+            {% if prop.primary_photo %}
+            <img class="photo-main" src="{{ prop.primary_photo }}" alt="{{ prop.name }}">
+            {% else %}
+            <div class="map-fallback photo-main" style="aspect-ratio:16/10">{{ icon('image', 'icon-xl') }}<span>No photo provided</span></div>
+            {% endif %}
+            {{ favorite_button(prop) }}
+          </div>
+          {% if prop.photos | length > 1 %}
+          <div class="gallery mt-2">
+            {% for photo in prop.photos %}<img src="{{ photo.url }}" alt="{{ photo.caption or prop.name }}" loading="lazy">{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="row-between wrap mb-1">
+            <h2 class="mb-0">{{ prop.name }}</h2>
+            <div class="row-center wrap">
+              <span class="badge badge-navy">{{ prop.type_label }}</span>
+              {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
+            </div>
+          </div>
+          <div class="muted row-center wrap mb-1" style="gap:1rem;font-size:.86rem">
+            <span>{{ icon('map-pin', 'icon icon-sm') }} {{ prop.address_line or prop.location_label }}{% if prop.address_line %}, {{ prop.location_label }}{% endif %}</span>
+          </div>
+          {% if room %}
+          <div class="strong mt-1">Room {{ room.room_number }}</div>
+          <div class="h1" style="font-size:1.5rem;color:var(--navy-700)">{{ room.monthly_price | peso }} <small class="muted" style="font-size:.8rem;font-weight:400">/ month</small></div>
+          <div class="property-meta mt-1">
+            <span class="chip chip-sm">{{ room.floor if room and room.floor else 'Floor not specified' }}</span>
+            <span class="chip chip-sm">{{ room.capacity }} occupant(s)</span>
+            <span class="chip chip-sm">{{ room.open_slots }} slot(s) open</span>
+          </div>
+          {% endif %}
+          {% if prop.description %}<p class="mt-2 mb-0">{{ prop.description }}</p>{% endif %}
+        </div>
+      </div>
+
+      {% if other_rooms %}
+      <div class="card">
+        <div class="card-header">
+          <h3>{{ icon('door-open', 'icon') }} Other rooms at {{ prop.name }}</h3>
+          <span class="badge badge-outline">{{ other_rooms | length }}</span>
+        </div>
+        <div class="grid grid-2 card-body">
+          {% for other in other_rooms %}
+          <article class="card">
+            <div class="card-body">
+              <div class="row-between wrap">
+                <h3 class="mb-0">Room {{ other.room_number }}</h3>
+                {{ badge(other.availability_label, other.availability_tone) }}
+              </div>
+              <div class="muted mt-1">{{ other.floor or 'Floor not specified' }} &middot; {{ prop.type_label }}</div>
+              <div class="strong mt-1">{{ other.monthly_price | peso }} / month</div>
+              <div class="muted" style="font-size:.82rem">{{ other.open_slots }} slot(s) open of {{ other.capacity }}</div>
+              {% if other.id in other_room_scores %}
+              <div class="row-center mt-2" style="gap:.65rem;align-items:flex-start">
+                {{ score_ring(other_room_scores[other.id], 'sm') }}
+                <div class="muted" style="font-size:.78rem">{{ other_room_scores[other.id].summary }}</div>
+              </div>
+              {% endif %}
+              {% if other.is_reservable %}
+              <a class="btn btn-outline btn-sm btn-block mt-2" href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=other.id) }}">{{ icon('external-link', 'icon icon-sm') }} Visit this room</a>
+              {% else %}
+              <button class="btn btn-outline btn-sm btn-block mt-2" type="button" disabled>{{ other.availability_label }}</button>
+              {% endif %}
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="grid grid-2">
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('check-circle-2', 'icon') }} Amenities</h3></div>
+        <div class="card-body">
+          {% if prop.amenities %}
+          <div class="chip-list">
+            {% for amenity in prop.amenities %}
+            <span class="chip">{{ icon(amenity.icon or 'check', 'icon icon-sm') }} {{ amenity.name }}</span>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="muted mb-0">No amenities have been listed for this property.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('scroll-text', 'icon') }} Rules &amp; policy</h3></div>
+        <div class="card-body">
+          {% if prop.policy_allowed %}
+          <div class="section-title">Allowed</div>
+          <div class="chip-list mb-2">
+            {% for label in prop.policy_allowed %}<span class="chip chip-sm chip-ok">{{ icon('check', 'icon icon-sm') }} {{ label }}</span>{% endfor %}
+          </div>
+          {% endif %}
+          {% if prop.policy_restricted %}
+          <div class="section-title">Restrictions</div>
+          <div class="chip-list">
+            {% for label in prop.policy_restricted %}<span class="chip chip-sm chip-no">{{ icon('ban', 'icon icon-sm') }} {{ label }}</span>{% endfor %}
+          </div>
+          {% endif %}
+          {% if not prop.policy_summary %}
+          <p class="muted mb-0">No specific rules have been listed. Please ask the owner for details.</p>
+          {% endif %}
+        </div>
+      </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('map-pin', 'icon') }} Location &amp; nearby places</h3></div>
+        <div class="card-body">
+          {% if prop.coords() %}
+          <div id="prop-detail-map" class="map-canvas mb-2" data-location-map
+               data-lat="{{ prop.latitude }}" data-lng="{{ prop.longitude }}" data-zoom="16"></div>
+          {% endif %}
+          <p class="muted" style="font-size:.86rem">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}{% if prop.address_line %}, {{ prop.address_line }}{% endif %}</p>
+          {% if prop.coords() %}
+          <a class="btn btn-outline btn-sm mb-2" target="_blank" rel="noopener"
+             href="https://www.google.com/maps/search/?api=1&amp;query={{ prop.latitude }},{{ prop.longitude }}">
+            {{ icon('external-link', 'icon icon-sm') }} Open in Google Maps
+          </a>
+          {% endif %}
+          {% if distances %}
+          <div class="section-title">Estimated distance to key destinations</div>
+          <ul class="list-rows">
+            {% for row in distances %}
+            <li>
+              <span class="stat-icon">{{ icon(row.destination.icon) }}</span>
+              <div class="grow">
+                <span class="strong">{{ row.destination.name }}</span>
+                <div class="muted" style="font-size:.8rem">{{ row.destination.category_label }} &middot; {{ row.destination.barangay }}</div>
+              </div>
+              <div class="text-right">
+                <div class="strong">{{ row.km | round(1) }} km</div>
+                <div class="muted" style="font-size:.78rem">{{ row.travel }}</div>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="muted mb-0">Distance estimates are unavailable until the property has map coordinates.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <aside class="stack">
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('bookmark-plus', 'icon') }} Reserve this place</h3></div>
+        <div class="card-body">
+          {% if not current_user.is_authenticated %}
+            <p class="muted">Log in or sign up to send a reservation request. You can browse and save favorites without an account.</p>
+            <a class="btn btn-block mb-1" href="{{ url_for('auth.login', next=request.path) }}">{{ icon('log-in', 'icon icon-sm') }} Log in</a>
+            <a class="btn btn-outline btn-block" href="{{ url_for('auth.register') }}">Create an account</a>
+          {% elif not current_user.is_seeker %}
+            <p class="muted mb-0">You are signed in as {{ current_user.role_label }}. Reservation requests are made from a seeker account.</p>
+          {% elif already_reserved %}
+            <div class="notice mb-2">{{ icon('info') }} You already have a pending or approved reservation for this property.</div>
+            <a class="btn btn-outline btn-block" href="{{ url_for('seeker.reservations') }}">View my reservations</a>
+          {% elif not room or not room.is_reservable %}
+            <div class="notice notice-warn mb-0">{{ icon('alert-triangle') }} This room is currently occupied or unavailable. Browse the other rooms in this property.</div>
+          {% else %}
+          <form method="post" action="{{ url_for('seeker.reservation_create', property_id=prop.id, room_id=room.id) }}">
+            {{ form.hidden_tag() }}
+            <div class="grid grid-2">
+              {{ render_field(form.occupants) }}
+              {{ render_field(form.stay_duration_months) }}
+            </div>
+            {{ render_field(form.move_in_date) }}
+            {{ render_field(form.contact_phone, placeholder='e.g. 0917 000 0000') }}
+            {{ render_field(form.message, placeholder='Anything the owner should know?') }}
+            <button class="btn btn-block" type="submit">{{ icon('send', 'icon icon-sm') }} Send reservation request</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if score %}
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('target', 'icon') }} Suitability score</h3></div>
+        <div class="card-body">
+          {{ score_panel(score) }}
+          {{ factor_list(score) }}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="card">
+        <div class="card-body">
+          <div class="section-title">At a glance</div>
+          <div class="detail-list">
+            <div class="detail-item"><div class="detail-label">Type</div><div class="detail-value">{{ prop.type_label }}</div></div>
+            <div class="detail-item"><div class="detail-label">Monthly rent</div><div class="detail-value">{{ prop.price_label }}</div></div>
+            <div class="detail-item"><div class="detail-label">Listed by</div><div class="detail-value">{{ prop.owner.short_name if prop.owner else 'Property owner' }}</div></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  {% if similar %}
+  <div class="mt-3">
+    <h2>Similar rentals</h2>
+    <div class="grid grid-3">
+      {% for other in similar %}{{ property_card(other) }}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}

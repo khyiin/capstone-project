@@ -1,0 +1,89 @@
+{% extends "layouts/public.html" %}
+{% from "partials/macros.html" import icon, property_card, empty_state %}
+{% set type_icons = {'boarding_house': 'building-2', 'dormitory': 'bed-double', 'apartment': 'building', 'bed_space': 'bed-single', 'house_for_rent': 'home'} %}
+{% block title %}Explore accommodations - {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<section class="hero" style="padding:2.5rem 0 2.25rem">
+  <div class="container">
+    <h1>Explore available accommodations</h1>
+    <p>Browse affordable rentals across the different barangays of {{ C.MUNICIPALITY }}. Filter by type, search a keyword, or stay near a place you go to every day.</p>
+
+    <form class="hero-search mt-2" method="get" action="{{ url_for('main.explore') }}" style="max-width:820px">
+      <div class="grid grid-3">
+        <div class="field">
+          <label class="label" for="ex-q">Keyword</label>
+          <input class="input" id="ex-q" name="q" value="{{ q }}" placeholder="Boarding house, near Gaisano, Wi-Fi...">
+        </div>
+        <div class="field">
+          <label class="label" for="ex-barangay">Barangay</label>
+          <select class="select" id="ex-barangay" name="barangay">
+            <option value="">All barangays</option>
+            {% for b in C.BARANGAYS %}<option value="{{ b }}" {{ 'selected' if barangay == b }}>{{ b }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="ex-dest">Near a place <span class="muted">(optional)</span></label>
+          <select class="select" id="ex-dest" name="destination_id">
+            <option value="0">Anywhere in Minglanilla</option>
+            {% for d in destinations %}<option value="{{ d.id }}" {{ 'selected' if destination and destination.id == d.id }}>{{ d.name }} ({{ d.barangay }})</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      {% if atype %}<input type="hidden" name="type" value="{{ atype }}">{% endif %}
+      <button class="btn" type="submit">{{ icon('search', 'icon icon-sm') }} Search accommodations</button>
+    </form>
+  </div>
+</section>
+
+<section class="section" style="padding-top:1.75rem">
+  <div class="container">
+    <div class="type-pills mb-3">
+      <a class="type-pill {{ 'active' if not atype }}" href="{{ url_for('main.explore', barangay=barangay or none, q=q or none, destination_id=(destination.id if destination else none)) }}">{{ icon('layout-grid', 'icon icon-sm') }} All</a>
+      {% for value, label in C.ACCOMMODATION_TYPE_LABELS.items() %}
+      <a class="type-pill {{ 'active' if atype == value }}" href="{{ url_for('main.explore', type=value, barangay=barangay or none, q=q or none, destination_id=(destination.id if destination else none)) }}">{{ icon(type_icons.get(value, 'house'), 'icon icon-sm') }} {{ label }}</a>
+      {% endfor %}
+    </div>
+
+    {% if destination %}
+    <div class="notice mb-2 row-center wrap">
+      {{ icon('route') }}
+      <span class="grow">Showing places within a short distance of <strong>{{ destination.name }}</strong> ({{ destination.barangay }}).</span>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('main.explore', type=atype or none, barangay=barangay or none, q=q or none) }}">Clear place</a>
+    </div>
+    {% endif %}
+
+    {% if not current_user.is_authenticated %}
+    <div class="notice mb-2 row-center wrap">
+      {{ icon('heart') }}
+      <span class="grow">Tap the heart to save a place you like. To reserve a saved place you will need to
+        <a href="{{ url_for('auth.login') }}">log in</a> or <a href="{{ url_for('auth.register') }}">create a free account</a> &mdash;
+        anything you save now stays in your favorites.</span>
+    </div>
+    {% endif %}
+
+    <div class="row-between mb-2 wrap">
+      <span class="muted">{{ total }} available room(s){% if atype %} in {{ C.ACCOMMODATION_TYPE_LABELS.get(atype, atype) }}{% endif %}.</span>
+      {% if current_user.is_authenticated and current_user.is_seeker %}
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.favorites') }}">{{ icon('heart', 'icon icon-sm') }} My favorites</a>
+      {% endif %}
+    </div>
+
+    {% if groups %}
+      {% for name, props in groups.items() %}
+      <div class="browse-group">
+        <div class="browse-group-head">
+          <h2>{{ icon('map-pin', 'icon') }} {{ name }}</h2>
+          <span class="muted" style="font-size:.85rem">{{ props | length }} room(s)</span>
+        </div>
+        <div class="grid grid-3">
+          {% for entry in props %}{{ property_card(entry['property'], room=entry['room']) }}{% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      {{ empty_state('No accommodations found', 'Try another type or barangay, clear the nearby place, or widen your keyword.', 'search-x') }}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

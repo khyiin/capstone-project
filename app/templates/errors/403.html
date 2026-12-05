@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+{% block title %}Forbidden - {{ APP_NAME }}{% endblock %}
+{% block body %}
+<div class="container" style="padding:4rem 20px;text-align:center">
+  <div class="empty-icon" style="width:72px;height:72px;background:var(--danger-bg);color:var(--danger);margin:0 auto 1rem">{{ icon('shield-x', 'icon-xl') }}</div>
+  <h1>403 - Access denied</h1>
+  <p class="muted">Your account does not have permission to open this page. Restricted actions are enforced on the server, not only hidden from the menu.</p>
+  <div class="row-center" style="justify-content:center;gap:.6rem;margin-top:1rem">
+    <a class="btn btn-outline" href="{{ url_for('main.index') }}">{{ icon('home', 'icon icon-sm') }} Home</a>
+    {% if current_user.is_authenticated %}
+    <a class="btn" href="{{ url_for(current_user.dashboard_endpoint) }}">{{ icon('layout-dashboard', 'icon icon-sm') }} My dashboard</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

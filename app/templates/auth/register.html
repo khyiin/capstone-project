@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, render_field %}
+{% block title %}Sign up - {{ APP_NAME }}{% endblock %}
+{% block body_class %}auth{% endblock %}
+
+{% block body %}
+<div class="auth-page" style="--auth-img:url('{{ url_for('static', filename='assets/apartment_1.jpg') }}')">
+  <div class="auth-card auth-card-lg">
+    <div class="auth-head">
+      <span class="brand-mark">{{ icon('home', 'icon') }}</span>
+      <h1>Create your account</h1>
+      <p>Sign up in a minute to save favorites, send reservation requests and manage your stay.</p>
+    </div>
+
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+
+      {{ render_field(form.role, help="Seekers can search and reserve. Owners can list properties and manage tenants.") }}
+
+      <div class="grid grid-2">
+        {{ render_field(form.first_name, placeholder="Juan") }}
+        {{ render_field(form.last_name, placeholder="Dela Cruz") }}
+      </div>
+
+      {{ render_field(form.email, placeholder="you@example.com") }}
+
+      <div class="grid grid-2">
+        {{ render_field(form.password, placeholder="At least 8 characters") }}
+        {{ render_field(form.confirm_password, placeholder="Repeat password") }}
+      </div>
+
+      <label class="checkbox-row">{{ form.accept_terms() }} <span>I agree to the terms of use and privacy notice, and understand this is an academic capstone system.</span></label>
+
+      <button type="submit" class="btn btn-block btn-lg mt-2">{{ icon('user-plus', 'icon') }} Create account</button>
+    </form>
+
+    <div class="auth-foot">
+      <span class="muted">Already registered?</span> <a href="{{ url_for('auth.login') }}">Log in</a>
+      <span class="muted"> &middot; </span>
+      <a class="muted" href="{{ url_for('main.index') }}">Back to home</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

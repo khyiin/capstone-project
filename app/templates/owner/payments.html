@@ -1,0 +1,80 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, pagination %}
+{% block title %}Payments - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Payments &amp; billing{% endblock %}
+{% block page_title %}Payments &amp; billing{% endblock %}
+{% block page_sub %}<p class="sub">Track rent billing across your listings and record offline payments.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_total | peso_short }}</div><div class="stat-label">Total outstanding</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_count }}</div><div class="stat-label">Unsettled billing records</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('list') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ page.total }}</div><div class="stat-label">Billing records</div></div>
+  </div>
+</div>
+
+<div class="tabs mb-2">
+  <a class="tab {{ 'active' if not status }}" href="{{ url_for('owner.payments', property_id=property_id or None, q=q or None) }}">All</a>
+  {% for value in C.PAYMENT_STATUSES %}
+  <a class="tab {{ 'active' if status == value }}" href="{{ url_for('owner.payments', status=value, property_id=property_id or None, q=q or None) }}">{{ C.PAYMENT_STATUS_LABELS[value] }}</a>
+  {% endfor %}
+</div>
+
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.payments') }}">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <div class="field">
+    <label class="label" for="q">Search</label>
+    <input class="input" type="search" id="q" name="q" value="{{ q }}" placeholder="Tenant or billing period">
+  </div>
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('search', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if payments %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Tenant</th><th>Listing</th><th>Billing period</th><th>Due date</th><th class="num">Amount due</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td><a class="strong" href="{{ url_for('owner.tenant_detail', tenant_id=p.tenant_id) }}">{{ p.tenant.short_name }}</a></td>
+          <td>{{ p.listing.name }}</td>
+          <td>{{ p.period_label or p.billing_period }}</td>
+          <td>{{ p.due_date | human_date }}</td>
+          <td class="num">{{ p.amount_due | peso }}</td>
+          <td class="num">{{ p.amount_paid | peso }}</td>
+          <td class="num">{{ p.balance | peso }}</td>
+          <td>{{ badge(p.status_label, p.status_tone) }}</td>
+          <td class="text-right">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('owner.payment_detail', payment_id=p.id) }}">{{ icon('wallet', 'icon icon-sm') }} Record</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ pagination(page, 'owner.payments') }}
+{% else %}
+{{ empty_state('No billing records', 'Billing statements you generate for tenants will appear here.', 'receipt') }}
+{% endif %}
+{% endblock %}

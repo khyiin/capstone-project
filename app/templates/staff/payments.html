@@ -1,0 +1,56 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, pagination %}
+{% block title %}Payments - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Payments{% endblock %}
+{% block page_title %}Payments{% endblock %}
+{% block page_sub %}<p class="sub">Rent billing for your assigned listings. Record payments collected offline.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_total | peso_short }}</div><div class="stat-label">Total outstanding</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_count }}</div><div class="stat-label">Unsettled records</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('list') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ page.total }}</div><div class="stat-label">Billing records</div></div>
+  </div>
+</div>
+
+<div class="tabs mb-3">
+  <a class="tab {{ 'active' if not status }}" href="{{ url_for('staff.payments') }}">All</a>
+  {% for value in C.PAYMENT_STATUSES %}
+  <a class="tab {{ 'active' if status == value }}" href="{{ url_for('staff.payments', status=value) }}">{{ C.PAYMENT_STATUS_LABELS[value] }}</a>
+  {% endfor %}
+</div>
+
+{% if payments %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Tenant</th><th>Listing</th><th>Billing period</th><th>Due date</th><th class="num">Balance</th><th>Status</th><th class="text-right">Action</th></tr></thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="strong">{{ p.tenant.short_name }}</td>
+          <td>{{ p.listing.name }}</td>
+          <td>{{ p.period_label or p.billing_period }}</td>
+          <td>{{ p.due_date | human_date }}</td>
+          <td class="num">{{ p.balance | peso }}</td>
+          <td>{{ badge(p.status_label, p.status_tone) }}</td>
+          <td class="text-right"><a class="btn btn-outline btn-sm" href="{{ url_for('staff.payment_detail', payment_id=p.id) }}">{{ icon('wallet', 'icon icon-sm') }} Record</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ pagination(page, 'staff.payments') }}
+{% else %}
+{{ empty_state('No billing records', 'Billing statements for your listings will appear here.', 'receipt') }}
+{% endif %}
+{% endblock %}

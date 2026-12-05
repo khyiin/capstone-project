@@ -1,0 +1,69 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Tenants - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Tenants{% endblock %}
+{% block page_title %}Tenants{% endblock %}
+{% block page_sub %}<p class="sub">Tenant agreements are grouped under the individual property where each tenancy belongs.</p>{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.tenants') }}">
+  <div class="field">
+    <label class="label" for="q">Search tenant</label>
+    <input class="input" type="search" id="q" name="q" value="{{ q }}" placeholder="Tenant name">
+  </div>
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('search', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if tenant_sections %}
+<div class="stack">
+  {% for section in tenant_sections %}
+  <section class="card">
+    <div class="card-header row-between wrap">
+      <div>
+        <span class="badge badge-navy">{{ section.property.type_label }}</span>
+        <h2 class="mb-0 mt-1">{{ section.property.name }}</h2>
+        <div class="muted" style="font-size:.82rem">{{ section.rows | length }} agreement(s) in this property</div>
+      </div>
+      <a class="btn btn-outline btn-sm" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">{{ icon('building-2', 'icon icon-sm') }} Open listing</a>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Tenant</th><th>Contact</th><th>Room</th><th>Status</th><th class="num">Monthly rent</th><th class="text-right">Action</th></tr></thead>
+        <tbody>
+          {% for agreement in section.rows %}
+          <tr>
+            <td>
+              <div class="row-center" style="gap:.6rem">
+                <span class="avatar avatar-sm">{{ agreement.tenant.initials }}</span>
+                <div>
+                  <a class="strong" href="{{ url_for('owner.tenant_detail', tenant_id=agreement.tenant.id) }}">{{ agreement.tenant.short_name }}</a>
+                  <div class="muted" style="font-size:.78rem">{{ agreement.tenant.email }}</div>
+                </div>
+              </div>
+            </td>
+            <td>{{ agreement.tenant.phone or '-' }}</td>
+            <td>{{ agreement.room.display_name if agreement.room else section.property.name }}</td>
+            <td>{{ badge(agreement.status_label, 'success' if agreement.status == C.AGREEMENT_ACTIVE else 'muted') }}</td>
+            <td class="num">{{ agreement.monthly_rent | peso }}</td>
+            <td class="text-right"><a class="btn btn-outline btn-sm" href="{{ url_for('owner.tenant_detail', tenant_id=agreement.tenant.id) }}">{{ icon('eye', 'icon icon-sm') }} Open</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+{{ empty_state('No tenants yet', 'Tenants appear here once you approve a reservation and a tenancy begins.', 'users') }}
+{% endif %}
+{% endblock %}

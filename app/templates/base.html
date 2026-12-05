@@ -1,0 +1,26 @@
+{# Root document shell. Public pages extend ``layouts/public.html`` and the
+   four role dashboards extend ``layouts/dashboard.html``. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ APP_NAME }} - {{ APP_TAGLINE }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Find and manage affordable residential rentals in Minglanilla, Cebu. Search by budget, destination and amenities with transparent matching.{% endblock %}">
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2440'/%3E%3Cpath d='M8 16l8-6 8 6v8h-5v-5h-6v5H8z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <script>window.MINGLARENT = { csrfToken: "{{ csrf_token() }}", mapsKey: "{{ maps_api_key }}", mapsEnabled: {{ 'true' if maps_enabled else 'false' }} };</script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% include 'partials/flash.html' %}
+  {% block body %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

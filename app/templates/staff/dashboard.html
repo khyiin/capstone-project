@@ -1,0 +1,75 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Overview - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Staff overview{% endblock %}
+{% block page_title %}Welcome back, {{ current_user.first_name }}{% endblock %}
+{% block page_sub %}<p class="sub">Your assigned listings and the day's work at a glance.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('building-2') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.assigned_properties }}</div><div class="stat-label">Assigned listings</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('bookmark-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.pending_reservations }}</div><div class="stat-label">Reservations to review</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.outstanding | peso_short }}</div><div class="stat-label">Outstanding balance</div></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  {% if perm and perm.allows('can_view_reservations') %}
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('bookmark-check', 'icon') }} Recent reservations</h3>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('staff.reservations') }}">View all</a>
+    </div>
+    {% if reservations %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for r in reservations %}
+      <li>
+        <span class="stat-icon">{{ icon('home') }}</span>
+        <div class="grow">
+          <a class="strong" href="{{ url_for('staff.reservation_detail', reservation_id=r.id) }}">{{ r.tenant.short_name }}</a>
+          <div class="muted" style="font-size:.8rem">{{ r.listing.name }} &middot; {{ r.reference_code }}</div>
+        </div>
+        {{ badge(r.status_label, r.status_tone) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No reservations', 'Reservation requests will appear here.', 'bookmark') }}
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if perm and perm.allows('can_record_payments') %}
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('receipt', 'icon') }} Recent billing</h3>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('staff.payments') }}">View all</a>
+    </div>
+    {% if payments %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for p in payments %}
+      <li>
+        <span class="stat-icon">{{ icon('wallet') }}</span>
+        <div class="grow">
+          <a class="strong" href="{{ url_for('staff.payment_detail', payment_id=p.id) }}">{{ p.tenant.short_name }}</a>
+          <div class="muted" style="font-size:.8rem">{{ p.period_label or p.billing_period }} &middot; balance {{ p.balance | peso }}</div>
+        </div>
+        {{ badge(p.status_label, p.status_tone) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No billing yet', 'Billing records for your listings will appear here.', 'receipt') }}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

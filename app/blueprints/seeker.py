@@ -1,0 +1,863 @@
+"""Seeker / Tenant blueprint.
+
+Covers the tenant journey: browsing affordable listings grouped by barangay,
+saving favorites, comparing them side by side, sending reservations, and the
+connected rental living space (overview, schedule, PayMongo payments,
+notifications and profile).
+
+Browsing and property pages are public so visitors can look around; anything
+that touches a personal record requires an active seeker session, enforced on
+the server via ``seeker_required``.
+"""
+from __future__ import annotations
+
+import calendar as pycal
+import random
+from collections import OrderedDict
+from datetime import date, datetime
+
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask_login import current_user
+from sqlalchemy import or_
+
+from .. import constants as C
+from ..extensions import db
+from ..forms import (
+    CancellationForm,
+    PasswordChangeForm,
+    PreferenceForm,
+    ProfileForm,
+    ReservationForm,
+)
+from ..models import (
+    Amenity,
+    Destination,
+    Favorite,
+    Notification,
+    Payment,
+    PaymentTransaction,
+    Property,
+    RentalAgreement,
+    Reservation,
+    Room,
+    TenantPreference,
+    TenantPreferredAmenity,
+    TenantPreferredPolicy,
+)
+from ..security import seeker_required
+from ..services.audit import notify, record_activity
+from ..services.geo import haversine_km, travel_label
+from ..services.matching import evaluate as evaluate_suitability
+from ..services.paymongo import PayMongoClient, PayMongoError
+
+seeker_bp = Blueprint("seeker", __name__, url_prefix="/seeker")
+
+POLICY_KEYS = {flag for flag, _label in C.POLICY_FLAGS}
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+def _to_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _layout() -> str:
+    """Dashboard shell for signed-in seekers, otherwise the public shell."""
+    if current_user.is_authenticated and current_user.is_seeker:
+        return "layouts/seeker.html"
+    return "layouts/public.html"
+
+
+def _preference(user) -> TenantPreference | None:
+    """The seeker's saved default preference, if any."""
+    if user is not None and getattr(user, "is_authenticated", False):
+        return TenantPreference.query.filter_by(user_id=user.id).first()
+    return None
+
+
+def _active_agreement(user) -> RentalAgreement | None:
+    return RentalAgreement.query.filter_by(tenant_id=user.id, status=C.AGREEMENT_ACTIVE).first()
+
+
+def _tenant_payments(user) -> list[Payment]:
+    return Payment.query.filter_by(tenant_id=user.id).order_by(Payment.due_date.desc()).all()
+
+
+def _new_reference() -> str:
+    """Generate a unique, human-readable reservation reference code."""
+    for _ in range(20):
+        code = f"RES-{datetime.utcnow():%y%m%d}-{random.randint(1000, 9999)}"
+        if not Reservation.query.filter_by(reference_code=code).first():
+            return code
+    return f"RES-{datetime.utcnow():%y%m%d%H%M%S}"
+
+
+def _safe_redirect(target: str | None, fallback: str) -> str:
+    if target and target.startswith("/") and not target.startswith("//"):
+        return target
+    return fallback
+
+
+def _distance_rows(prop, pref, limit: int = 6) -> list[dict]:
+    """Nearest destinations to a property (the seeker's preferences first)."""
+    origin = prop.coords()
+    if not origin:
+        return []
+    dests = []
+    if pref is not None and getattr(pref, "id", None) and pref.preferred_destinations:
+        dests = [link.destination for link in pref.preferred_destinations if link.destination]
+    if not dests:
+        dests = Destination.query.filter_by(is_active=True).all()
+    rows = []
+    for dest in dests:
+        km = haversine_km(origin, dest.coords())
+        rows.append({"destination": dest, "km": km, "travel": travel_label(km)})
+    rows.sort(key=lambda r: r["km"])
+    return rows[:limit]
+
+
+def _matches_preference(prop, pref) -> bool:
+    """Apply only the seeker's saved facility and policy requirements."""
+    if pref is None:
+        return True
+    amenity_ids = pref.amenity_ids
+    if amenity_ids and not amenity_ids.issubset({a.id for a in prop.amenities}):
+        return False
+    policies = pref.policy_names & POLICY_KEYS
+    if policies and not all(bool(getattr(prop, flag, False)) for flag in policies):
+        return False
+    return True
+
+
+def _browse(args, user) -> dict:
+    """Build the grouped listing view shared by the overview and search pages."""
+    destinations = Destination.query.filter_by(is_active=True).order_by(Destination.name).all()
+
+    q = (args.get("q") or "").strip()
+    barangay = (args.get("barangay") or "").strip()
+    atype = (args.get("accommodation_type") or "").strip()
+    min_price = _to_float(args.get("min_price"))
+    max_price = _to_float(args.get("max_price"))
+    capacity = _to_int(args.get("room_capacity"))
+    destination_id = _to_int(args.get("destination_id")) or 0
+    max_km = _to_float(args.get("max_distance_km"))
+    ignore_pref = args.get("ignore_pref") == "1"
+
+    query = Property.query.filter_by(is_active=True)
+    if barangay in C.BARANGAYS:
+        query = query.filter(Property.barangay == barangay)
+    if atype in C.ACCOMMODATION_TYPES:
+        query = query.filter(Property.accommodation_type == atype)
+
+    destination = db.session.get(Destination, destination_id) if destination_id else None
+    pref = None if ignore_pref else _preference(user)
+    if pref is not None and not pref.is_complete:
+        pref = None
+
+    entries: list[dict] = []
+    for prop in query.all():
+        if destination is not None and prop.coords():
+            dist = haversine_km(prop.coords(), destination.coords())
+            if max_km is not None and dist > max_km:
+                continue
+        if not _matches_preference(prop, pref):
+            continue
+        property_search = " ".join((
+            prop.name or "",
+            prop.description or "",
+            prop.barangay or "",
+            prop.address_line or "",
+        )).lower()
+        for room in prop.rooms:
+            if not room.is_reservable:
+                continue
+            if capacity and room.capacity < capacity:
+                continue
+            price = float(room.monthly_price or 0)
+            if max_price is not None and price > max_price:
+                continue
+            if min_price is not None and price < min_price:
+                continue
+            room_search = f"room {room.room_number} {room.floor or ''}".lower()
+            if q and q.lower() not in property_search and q.lower() not in room_search:
+                continue
+            entries.append({
+                "property": prop,
+                "room": room,
+                "score": evaluate_suitability(prop, pref) if pref is not None else None,
+            })
+
+    entries.sort(key=lambda item: (
+        (item["property"].name or "").lower(),
+        (item["room"].room_number or "").lower(),
+    ))
+
+    groups: "OrderedDict[str, list[dict]]" = OrderedDict()
+    for entry in entries:
+        groups.setdefault(entry["property"].barangay, []).append(entry)
+    groups = OrderedDict(sorted(groups.items(), key=lambda item: (item[0] or "").lower()))
+
+    filters = {
+        "q": q,
+        "barangay": barangay,
+        "accommodation_type": atype,
+        "min_price": args.get("min_price") or "",
+        "max_price": args.get("max_price") or "",
+        "room_capacity": args.get("room_capacity") or "",
+        "destination_id": destination_id,
+        "max_distance_km": args.get("max_distance_km") or "",
+    }
+
+    return {
+        "groups": groups,
+        "filters": filters,
+        "destinations": destinations,
+        "destination": destination,
+        "total": len(entries),
+        "pref": pref,
+        "ignore_pref": ignore_pref,
+        "scores": {entry["room"].id: entry["score"] for entry in entries if entry["score"]},
+    }
+
+
+# ---------------------------------------------------------------------------
+# Overview / browsing
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/")
+@seeker_required
+def dashboard():
+    """The seeker home is the Discover page; there is no separate overview."""
+    return redirect(url_for("seeker.search"))
+
+
+@seeker_bp.route("/search")
+def search():
+    user = current_user if (current_user.is_authenticated and current_user.is_seeker) else None
+    ctx = _browse(request.args, user)
+    return render_template("seeker/browse.html", layout=_layout(), **ctx)
+
+
+# ---------------------------------------------------------------------------
+# Favorites & comparison
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/favorites")
+def favorites():
+    """Saved places. Seekers see their account favorites; visitors see the
+    places they shortlisted before signing up."""
+    if current_user.is_authenticated and current_user.is_seeker:
+        props = [f.listing for f in current_user.favorites.all()]
+        props = [p for p in props if p is not None and p.is_active]
+        props.sort(key=lambda p: ((p.barangay or "").lower(), (p.name or "").lower()))
+        return render_template("seeker/favorites.html", properties=props)
+
+    saved = [int(pid) for pid in (session.get("guest_favorites") or [])]
+    props = [p for pid in saved if (p := db.session.get(Property, pid)) and p.is_active]
+    props.sort(key=lambda p: ((p.barangay or "").lower(), (p.name or "").lower()))
+    return render_template("main/guest_favorites.html", properties=props)
+
+
+@seeker_bp.route("/property/<int:property_id>/favorite", methods=["POST"])
+def toggle_favorite(property_id):
+    """Save or remove a place. Visitors may shortlist without an account; the
+    saved places are merged into their favorites when they sign up or log in."""
+    prop = db.session.get(Property, property_id)
+    if prop is None or not prop.is_active:
+        abort(404)
+
+    if not current_user.is_authenticated:
+        saved = {int(pid) for pid in (session.get("guest_favorites") or [])}
+        if prop.id in saved:
+            saved.discard(prop.id)
+            flash(f"Removed {prop.name} from your saved places.", "info")
+        else:
+            saved.add(prop.id)
+            flash(
+                f"Saved {prop.name}. Log in or create a free account to send a reservation request "
+                "\u2014 your saved places will be waiting in your favorites.",
+                "success",
+            )
+        session["guest_favorites"] = sorted(saved)
+    elif current_user.is_seeker:
+        existing = Favorite.query.filter_by(user_id=current_user.id, property_id=prop.id).first()
+        if existing:
+            db.session.delete(existing)
+            flash(f"Removed {prop.name} from your favorites.", "info")
+        else:
+            db.session.add(Favorite(user_id=current_user.id, property_id=prop.id))
+            flash(f"Saved {prop.name} to your favorites.", "success")
+        db.session.commit()
+    else:
+        flash("Only seeker accounts can save places to favorites.", "warning")
+
+    fallback = url_for("main.explore")
+    return redirect(_safe_redirect(request.form.get("next") or request.referrer, fallback))
+
+
+@seeker_bp.route("/compare")
+@seeker_required
+def compare_page():
+    raw = request.args.get("ids", "")
+    ids: list[int] = []
+    for token in raw.split(","):
+        value = _to_int(token.strip())
+        if value and value not in ids:
+            ids.append(value)
+    ids = ids[:3]
+
+    # Only the seeker's own favorites may be compared.
+    favorite_ids = {f.property_id for f in current_user.favorites.all()}
+    properties = [db.session.get(Property, pid) for pid in ids if pid in favorite_ids]
+    properties = [p for p in properties if p is not None and p.is_active]
+
+    items = [
+        {
+            "property": prop,
+            "amenities": sorted(a.name for a in prop.amenities),
+            "cheapest": min(
+                [float(r.monthly_price) for r in prop.rooms if float(r.monthly_price) > 0],
+                default=float(prop.monthly_price or 0),
+            ),
+        }
+        for prop in properties
+    ]
+    all_amenities = sorted({name for item in items for name in item["amenities"]})
+
+    return render_template(
+        "seeker/compare.html",
+        layout="layouts/seeker.html",
+        items=items,
+        all_amenities=all_amenities,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Property detail
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/property/<int:property_id>", defaults={"room_id": None})
+@seeker_bp.route("/property/<int:property_id>/room/<int:room_id>")
+def property_detail(property_id, room_id):
+    prop = db.session.get(Property, property_id)
+    if prop is None or not prop.is_active:
+        abort(404)
+
+    if room_id is not None:
+        room = db.session.get(Room, room_id)
+        if room is None or room.property_id != prop.id:
+            abort(404)
+    else:
+        room = prop.reservable_room or next(iter(prop.rooms), None)
+
+    pref = _preference(current_user) if (current_user.is_authenticated and current_user.is_seeker) else None
+    if pref is not None and not pref.is_complete:
+        pref = None
+    available_rooms = [r for r in prop.rooms if r.is_reservable]
+    score = evaluate_suitability(prop, pref) if pref is not None and room else None
+
+    form = ReservationForm()
+    if pref and pref.occupants:
+        form.occupants.data = pref.occupants
+
+    other_rooms = sorted(
+        [sibling for sibling in prop.rooms if room is None or sibling.id != room.id],
+        key=lambda sibling: sibling.room_number.lower(),
+    )
+    other_room_scores = {
+        item.id: evaluate_suitability(prop, pref)
+        for item in other_rooms
+    } if pref is not None else {}
+
+    similar = (
+        Property.query.filter(Property.id != prop.id, Property.is_active.is_(True))
+        .filter(or_(Property.accommodation_type == prop.accommodation_type, Property.barangay == prop.barangay))
+        .limit(3)
+        .all()
+    )
+
+    already_reserved = False
+    if current_user.is_authenticated and current_user.is_seeker and room is not None:
+        already_reserved = (
+            Reservation.query.filter_by(tenant_id=current_user.id, property_id=prop.id, room_id=room.id)
+            .filter(Reservation.status.in_((C.RESERVATION_PENDING, C.RESERVATION_APPROVED)))
+            .first()
+            is not None
+        )
+
+    return render_template(
+        "seeker/property_detail.html",
+        layout=_layout(),
+        prop=prop,
+        available_rooms=available_rooms,
+        room=room,
+        other_rooms=other_rooms,
+        other_room_scores=other_room_scores,
+        form=form,
+        similar=similar,
+        distances=_distance_rows(prop, pref),
+        already_reserved=already_reserved,
+        score=score,
+        maps_enabled=bool(current_app.config.get("GOOGLE_MAPS_API_KEY")),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Default preference
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/preferences", methods=["GET", "POST"])
+@seeker_required
+def preferences():
+    pref = TenantPreference.query.filter_by(user_id=current_user.id).first()
+    form = PreferenceForm(obj=pref)
+
+    if form.validate_on_submit():
+        if pref is None:
+            pref = TenantPreference(user_id=current_user.id)
+            db.session.add(pref)
+            db.session.flush()
+
+        pref.budget_min = 0
+        pref.budget_max = 0
+        pref.accommodation_type = None
+        pref.occupants = 1
+
+        for link in list(pref.preferred_amenities):
+            db.session.delete(link)
+        for link in list(pref.preferred_policies):
+            db.session.delete(link)
+        db.session.flush()
+
+        for amenity_id in request.form.getlist("amenities", type=int):
+            db.session.add(TenantPreferredAmenity(preference_id=pref.id, amenity_id=amenity_id))
+        selected_policies = set(request.form.getlist("policies")) & POLICY_KEYS
+        for first, second in C.POLICY_EXCLUSIVE_PAIRS:
+            if first in selected_policies and second in selected_policies:
+                selected_policies.discard(second)
+        for flag in selected_policies:
+            db.session.add(TenantPreferredPolicy(preference_id=pref.id, policy=flag))
+
+        record_activity("update_preferences", entity_type="tenant_preference", entity_id=pref.id,
+                        description="Updated default preference.", commit=False)
+        db.session.commit()
+        flash("Default preference saved. Every search now includes these facilities and policies.", "success")
+        return redirect(url_for("seeker.preferences"))
+
+    amenities = Amenity.query.order_by(Amenity.category, Amenity.name).all()
+    grouped_amenities: dict[str, list] = {}
+    for amenity in amenities:
+        grouped_amenities.setdefault(amenity.category or "Other", []).append(amenity)
+
+    return render_template(
+        "seeker/preferences.html",
+        form=form,
+        pref=pref,
+        grouped_amenities=grouped_amenities,
+        policy_flags=C.POLICY_FLAGS,
+        selected_amenities=pref.amenity_ids if pref else set(),
+        selected_policies=pref.policy_names if pref else set(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Reservations
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/reservations")
+@seeker_required
+def reservations():
+    status = (request.args.get("status") or "").strip()
+    query = current_user.reservations
+    if status in C.RESERVATION_STATUSES:
+        query = query.filter_by(status=status)
+    items = query.order_by(Reservation.created_at.desc()).all()
+    counts = {s: current_user.reservations.filter_by(status=s).count() for s in C.RESERVATION_STATUSES}
+    return render_template("seeker/reservations.html", reservations=items, status=status, counts=counts)
+
+
+@seeker_bp.route("/reservations/<int:reservation_id>")
+@seeker_required
+def reservation_detail(reservation_id):
+    reservation = db.session.get(Reservation, reservation_id)
+    if reservation is None or reservation.tenant_id != current_user.id:
+        abort(404)
+    return render_template(
+        "seeker/reservation_detail.html",
+        reservation=reservation,
+        cancel_form=CancellationForm(),
+    )
+
+
+@seeker_bp.route("/property/<int:property_id>/reserve", defaults={"room_id": None}, methods=["POST"])
+@seeker_bp.route("/property/<int:property_id>/room/<int:room_id>/reserve", methods=["POST"])
+@seeker_required
+def reservation_create(property_id, room_id):
+    prop = db.session.get(Property, property_id)
+    if prop is None or not prop.is_active:
+        abort(404)
+
+    room = db.session.get(Room, room_id) if room_id is not None else prop.reservable_room
+    if room is not None and room.property_id != prop.id:
+        abort(404)
+    form = ReservationForm()
+
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(url_for("seeker.property_detail", property_id=prop.id, room_id=room.id if room else None))
+
+    if room is None or not room.is_reservable:
+        flash("This room is no longer available. Please choose another room in the same property.", "error")
+        return redirect(url_for("seeker.property_detail", property_id=prop.id, room_id=room.id if room else None))
+
+    if form.occupants.data > room.open_slots:
+        flash(f"Room {room.room_number} has {room.open_slots} open slot(s) remaining.", "error")
+        return redirect(url_for("seeker.property_detail", property_id=prop.id, room_id=room.id))
+
+    reservation = Reservation(
+        reference_code=_new_reference(),
+        tenant_id=current_user.id,
+        property_id=prop.id,
+        room_id=room.id,
+        accommodation_type=prop.accommodation_type,
+        occupants=form.occupants.data,
+        move_in_date=form.move_in_date.data,
+        stay_duration_months=form.stay_duration_months.data,
+        contact_phone=form.contact_phone.data.strip(),
+        message=(form.message.data or "").strip() or None,
+        status=C.RESERVATION_PENDING,
+    )
+    db.session.add(reservation)
+    db.session.flush()
+
+    record_activity("create_reservation", entity_type="reservation", entity_id=reservation.id,
+                    description=f"Requested to reserve {prop.name} ({reservation.reference_code}).", commit=False)
+    notify(prop.owner_id, "New reservation request",
+           message=f"{current_user.full_name} requested {prop.name} ({reservation.reference_code}).",
+           category="reservation", link=url_for("owner.reservations"), commit=False)
+    db.session.commit()
+
+    flash("Reservation request sent. The owner or staff will review it shortly.", "success")
+    return redirect(url_for("seeker.reservation_detail", reservation_id=reservation.id))
+
+
+@seeker_bp.route("/reservations/<int:reservation_id>/cancel", methods=["POST"])
+@seeker_required
+def reservation_cancel(reservation_id):
+    reservation = db.session.get(Reservation, reservation_id)
+    if reservation is None or reservation.tenant_id != current_user.id:
+        abort(404)
+
+    form = CancellationForm()
+    if not form.validate_on_submit():
+        flash("Could not process the cancellation.", "error")
+        return redirect(url_for("seeker.reservation_detail", reservation_id=reservation.id))
+
+    if reservation.status not in (C.RESERVATION_PENDING, C.RESERVATION_APPROVED):
+        flash("This reservation can no longer be cancelled.", "warning")
+        return redirect(url_for("seeker.reservation_detail", reservation_id=reservation.id))
+
+    reservation.status = C.RESERVATION_CANCELLED
+    reservation.decision_note = (form.reason.data or "").strip() or "Cancelled by the tenant."
+    record_activity("cancel_reservation", entity_type="reservation", entity_id=reservation.id,
+                    description=f"Cancelled reservation {reservation.reference_code}.", commit=False)
+    notify(reservation.listing.owner_id, "Reservation cancelled",
+           message=f"{current_user.full_name} cancelled {reservation.reference_code}.",
+           category="reservation", link=url_for("owner.reservations"), commit=False)
+    db.session.commit()
+    flash("Reservation cancelled.", "info")
+    return redirect(url_for("seeker.reservations"))
+
+
+# ---------------------------------------------------------------------------
+# Rental living space
+# ---------------------------------------------------------------------------
+def _require_agreement() -> RentalAgreement | None:
+    agreement = _active_agreement(current_user)
+    if agreement is None:
+        flash("You do not have an active rental yet. Your living space opens once a reservation is approved.", "info")
+    return agreement
+
+
+@seeker_bp.route("/rental")
+@seeker_required
+def rental_home():
+    agreement = _require_agreement()
+    if agreement is None:
+        return redirect(url_for("seeker.reservations"))
+
+    prop = agreement.listing
+    room = agreement.room
+    payments = _tenant_payments(current_user)
+    outstanding = [p for p in payments if not p.is_settled]
+
+    return render_template(
+        "seeker/rental_home.html",
+        agreement=agreement,
+        prop=prop,
+        room=room,
+        occupants=room.active_occupants if room else [],
+        payments=payments,
+        next_payment=outstanding[0] if outstanding else None,
+        outstanding_total=sum(p.balance for p in outstanding),
+        landlord=prop.owner,
+    )
+
+
+def _month_grid(year, month, events, today) -> list[list[dict]]:
+    cal = pycal.Calendar(firstweekday=6)  # weeks start on Sunday
+    weeks: list[list[dict]] = []
+    for week in cal.monthdatescalendar(year, month):
+        row = []
+        for day in week:
+            row.append({
+                "date": day,
+                "in_month": day.month == month,
+                "is_today": day == today,
+                "events": events.get(day, []),
+            })
+        weeks.append(row)
+    return weeks
+
+
+def _upcoming_events(events, today) -> list[dict]:
+    rows = []
+    for day in sorted(d for d in events if d >= today)[:8]:
+        for event in events[day]:
+            rows.append({"date": day, "label": event["label"], "tone": event["tone"]})
+    return rows
+
+
+@seeker_bp.route("/calendar")
+@seeker_required
+def calendar():
+    agreement = _require_agreement()
+    if agreement is None:
+        return redirect(url_for("seeker.reservations"))
+
+    today = date.today()
+    year = _to_int(request.args.get("year")) or today.year
+    month = _to_int(request.args.get("month")) or today.month
+    if month < 1:
+        month, year = 12, year - 1
+    elif month > 12:
+        month, year = 1, year + 1
+
+    events: dict[date, list[dict]] = {}
+    for payment in _tenant_payments(current_user):
+        tone = "paid" if payment.is_settled else ("overdue" if payment.is_overdue else "due")
+        events.setdefault(payment.due_date, []).append({
+            "label": f"Rent {payment.billing_period} - PHP {float(payment.amount_due):,.0f}",
+            "tone": tone,
+            "kind": "payment",
+        })
+    if agreement.start_date:
+        events.setdefault(agreement.start_date, []).append({"label": "Move-in date", "tone": "movein", "kind": "movein"})
+    if agreement.end_date:
+        events.setdefault(agreement.end_date, []).append({"label": "Lease ends", "tone": "due", "kind": "lease"})
+
+    weeks = _month_grid(year, month, events, today)
+
+    prev_month = 12 if month == 1 else month - 1
+    prev_year = year - 1 if month == 1 else year
+    next_month = 1 if month == 12 else month + 1
+    next_year = year + 1 if month == 12 else year
+
+    return render_template(
+        "seeker/calendar.html",
+        agreement=agreement,
+        prop=agreement.listing,
+        weeks=weeks,
+        weekdays=["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        month_label=f"{pycal.month_name[month]} {year}",
+        prev=(prev_year, prev_month),
+        next=(next_year, next_month),
+        today=today,
+        upcoming=_upcoming_events(events, today),
+    )
+
+
+@seeker_bp.route("/payments")
+@seeker_required
+def payments():
+    agreement = _require_agreement()
+    if agreement is None:
+        return redirect(url_for("seeker.reservations"))
+
+    rows = _tenant_payments(current_user)
+    outstanding = [p for p in rows if not p.is_settled]
+    return render_template(
+        "seeker/payments.html",
+        agreement=agreement,
+        prop=agreement.listing,
+        payments=rows,
+        outstanding_total=sum(p.balance for p in outstanding),
+        outstanding_count=len(outstanding),
+        paymongo_enabled=PayMongoClient().enabled,
+    )
+
+
+@seeker_bp.route("/payments/<int:payment_id>/checkout", methods=["POST"])
+@seeker_required
+def payment_checkout(payment_id):
+    payment = db.session.get(Payment, payment_id)
+    if payment is None or payment.tenant_id != current_user.id:
+        abort(404)
+    if payment.is_settled:
+        flash("This billing period is already fully paid.", "info")
+        return redirect(url_for("seeker.payments"))
+
+    client = PayMongoClient()
+    if not client.enabled:
+        flash("Online payment is not configured on this deployment. Please settle with the property office.", "warning")
+        return redirect(url_for("seeker.payments"))
+
+    reference = f"PAY-{payment.id}-{datetime.utcnow():%y%m%d%H%M%S}"
+    transaction = PaymentTransaction(
+        payment_id=payment.id,
+        tenant_id=current_user.id,
+        property_id=payment.property_id,
+        provider=C.PROVIDER_PAYMONGO,
+        method="checkout",
+        amount=payment.balance,
+        status=C.TX_PENDING,
+        reference_no=reference,
+    )
+    db.session.add(transaction)
+    db.session.flush()
+
+    try:
+        session = client.create_checkout_session(
+            amount_php=payment.balance,
+            description=f"Rent for {payment.period_label or payment.billing_period} - {payment.listing.name}",
+            reference_number=reference,
+            metadata={"payment_id": payment.id, "tenant_id": current_user.id, "reference": reference},
+        )
+    except PayMongoError as exc:
+        db.session.rollback()
+        flash(f"Could not start the online payment: {exc}", "error")
+        return redirect(url_for("seeker.payments"))
+
+    transaction.provider_intent_id = session.id
+    transaction.checkout_url = session.checkout_url
+    db.session.commit()
+    return redirect(session.checkout_url)
+
+
+@seeker_bp.route("/payments/return")
+def payment_return():
+    flash("Payment submitted. Confirmation is processed securely through the payment provider's webhook.", "info")
+    if current_user.is_authenticated and current_user.is_seeker:
+        return redirect(url_for("seeker.payments"))
+    return redirect(url_for("main.index"))
+
+
+@seeker_bp.route("/payments/cancel")
+def payment_cancel():
+    flash("Online payment was cancelled. No charge was made.", "warning")
+    if current_user.is_authenticated and current_user.is_seeker:
+        return redirect(url_for("seeker.payments"))
+    return redirect(url_for("main.index"))
+
+
+# ---------------------------------------------------------------------------
+# Notifications
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/notifications")
+@seeker_required
+def notifications():
+    items = (
+        Notification.query.filter_by(user_id=current_user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    Notification.query.filter_by(user_id=current_user.id, is_read=False).update({"is_read": True})
+    db.session.commit()
+    return render_template(
+        "partials/notifications_page.html",
+        layout="layouts/seeker.html",
+        notifications=items,
+        back_endpoint="seeker.dashboard",
+        read_endpoint="seeker.notification_read",
+    )
+
+
+@seeker_bp.route("/notifications/<int:notification_id>/read", methods=["POST"])
+@seeker_required
+def notification_read(notification_id):
+    item = db.session.get(Notification, notification_id)
+    if item is None or item.user_id != current_user.id:
+        abort(404)
+    item.is_read = True
+    db.session.commit()
+    return redirect(item.link or url_for("seeker.notifications"))
+
+
+# ---------------------------------------------------------------------------
+# Profile
+# ---------------------------------------------------------------------------
+@seeker_bp.route("/profile", methods=["GET", "POST"])
+@seeker_required
+def profile():
+    form = ProfileForm(obj=current_user)
+
+    if request.method == "POST" and request.form.get("form_name") == "profile" and form.validate_on_submit():
+        current_user.first_name = form.first_name.data.strip()
+        current_user.middle_name = (form.middle_name.data or "").strip() or None
+        current_user.last_name = form.last_name.data.strip()
+        current_user.phone = form.phone.data.strip()
+        current_user.gender = form.gender.data or None
+        current_user.birthdate = form.birthdate.data
+        current_user.barangay = form.barangay.data or None
+        current_user.address_line = (form.address_line.data or "").strip() or None
+        record_activity("update_profile", entity_type="user", entity_id=current_user.id,
+                        description="Updated profile details.", commit=False)
+        db.session.commit()
+        flash("Your profile has been updated.", "success")
+        return redirect(url_for("seeker.profile"))
+
+    return render_template(
+        "seeker/profile.html",
+        form=form,
+        password_form=PasswordChangeForm(),
+        password_action=url_for("seeker.change_password"),
+    )
+
+
+@seeker_bp.route("/profile/password", methods=["POST"])
+@seeker_required
+def change_password():
+    form = PasswordChangeForm()
+    if form.validate_on_submit():
+        if not current_user.check_password(form.current_password.data):
+            flash("Your current password is incorrect.", "error")
+        else:
+            current_user.set_password(form.new_password.data)
+            record_activity("change_password", entity_type="user", entity_id=current_user.id,
+                            description="Changed account password.", commit=False)
+            db.session.commit()
+            flash("Your password has been changed.", "success")
+    else:
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+    return redirect(url_for("seeker.profile"))

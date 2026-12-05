@@ -1,0 +1,14 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import icon %}
+
+{% block account_nav %}
+  <a class="nav-link {{ 'active' if request.endpoint == 'admin.dashboard' }}" href="{{ url_for('admin.dashboard') }}">{{ icon('layout-dashboard') }} Overview</a>
+
+  <div class="nav-group-label">Account administration</div>
+  <a class="nav-link {{ 'active' if request.endpoint in ['admin.accounts', 'admin.account_detail'] }}" href="{{ url_for('admin.accounts') }}">{{ icon('users') }} Account management</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'admin.activity_log' }}" href="{{ url_for('admin.activity_log') }}">{{ icon('scroll-text') }} Activity log</a>
+
+  <div class="nav-group-label">Account</div>
+  <a class="nav-link {{ 'active' if request.endpoint == 'admin.notifications' }}" href="{{ url_for('admin.notifications') }}">{{ icon('bell') }} Notifications{% if unread_notifications %}<span class="nav-badge">{{ unread_notifications }}</span>{% endif %}</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'admin.profile' }}" href="{{ url_for('admin.profile') }}">{{ icon('user') }} My profile</a>
+{% endblock %}

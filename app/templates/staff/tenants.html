@@ -1,0 +1,59 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Tenants - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Tenants{% endblock %}
+{% block page_title %}Tenants{% endblock %}
+{% block page_sub %}<p class="sub">Tenants with an active agreement in your assigned listings.</p>{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('staff.tenants') }}">
+  <div class="field">
+    <label class="label" for="q">Search tenant</label>
+    <input class="input" type="search" id="q" name="q" value="{{ q }}" placeholder="Tenant name">
+  </div>
+  {% if properties | length > 1 %}
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All assigned listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('search', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if tenants %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Tenant</th><th>Contact</th><th>Listing</th><th>Room</th><th class="num">Monthly rent</th><th class="text-right">Action</th></tr></thead>
+      <tbody>
+        {% for row in tenants %}
+        <tr>
+          <td>
+            <div class="row-center" style="gap:.6rem">
+              <span class="avatar avatar-sm">{{ row.tenant.initials }}</span>
+              <div>
+                <a class="strong" href="{{ url_for('staff.tenant_detail', tenant_id=row.tenant.id) }}">{{ row.tenant.short_name }}</a>
+                <div class="muted" style="font-size:.78rem">{{ row.tenant.email }}</div>
+              </div>
+            </div>
+          </td>
+          <td>{{ row.tenant.phone or '-' }}</td>
+          <td>{{ row.agreements[0].listing.name if row.agreements else '-' }}</td>
+          <td>{{ row.agreements | map(attribute='room') | map(attribute='display_name') | join(', ') }}</td>
+          <td class="num">{{ row.agreements[0].monthly_rent | peso if row.agreements else '-' }}</td>
+          <td class="text-right"><a class="btn btn-outline btn-sm" href="{{ url_for('staff.tenant_detail', tenant_id=row.tenant.id) }}">{{ icon('eye', 'icon icon-sm') }} Open</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No tenants', 'Tenants in your assigned listings will appear here.', 'users') }}
+{% endif %}
+{% endblock %}

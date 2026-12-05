@@ -1,0 +1,46 @@
+{% extends "layouts/admin.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, pagination %}
+{% block title %}Activity log - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Activity log{% endblock %}
+{% block page_title %}Activity log{% endblock %}
+{% block page_sub %}<p class="sub">{{ page.total }} recorded action(s) across the platform.</p>{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('admin.activity_log') }}">
+  <div class="field">
+    <label class="label" for="q">Search</label>
+    <input class="input" type="search" id="q" name="q" value="{{ q }}" placeholder="Action or description">
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('search', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if logs %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th><th>Description</th><th>IP address</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in logs %}
+        <tr>
+          <td class="nowrap">
+            {{ entry.created_at | human_date }}
+            <div class="muted" style="font-size:.76rem">{{ entry.created_at | relative_time }}</div>
+          </td>
+          <td>{{ entry.user.short_name if entry.user else 'System' }}</td>
+          <td>{{ badge(entry.action | replace('_', ' '), 'outline') }}</td>
+          <td class="mono">{{ entry.entity_type ~ ' #' ~ entry.entity_id if entry.entity_type else '-' }}</td>
+          <td>{{ entry.description or '-' }}</td>
+          <td class="mono">{{ entry.ip_address or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ pagination(page, 'admin.activity_log') }}
+{% else %}
+{{ empty_state('No activity found', 'No log entries match your search.', 'scroll-text') }}
+{% endif %}
+{% endblock %}

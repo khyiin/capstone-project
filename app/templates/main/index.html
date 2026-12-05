@@ -1,0 +1,165 @@
+{% extends "layouts/public.html" %}
+{% from "partials/macros.html" import icon, property_card %}
+{% set type_icons = {'boarding_house': 'building-2', 'dormitory': 'bed-double', 'apartment': 'building', 'bed_space': 'bed-single', 'house_for_rent': 'home'} %}
+{% block title %}{{ APP_NAME }} - {{ APP_TAGLINE }}{% endblock %}
+{% block body_class %}public landing{% endblock %}
+
+{% block content %}
+{# ---- Hero: text on the left, place-to-stay photo on the right --------- #}
+<section class="hero-split" id="home">
+  <div class="hero-split-bg" style="--hero-img:url('{{ hero_image }}')" aria-hidden="true"></div>
+  <div class="container hero-split-inner">
+    <div class="hero-split-text">
+      <span class="hero-eyebrow">{{ icon('map-pin', 'icon icon-sm') }} {{ C.MUNICIPALITY }}, {{ C.PROVINCE }}</span>
+      <h1>Feel at Home in Minglanilla.</h1>
+      <p class="hero-tag">Your Space. Your Comfort. Your Choice.</p>
+      <p class="hero-lede">Discover comfortable and affordable accommodations in Minglanilla. Explore different places, compare your options, and find a space that fits your needs and budget.</p>
+      <div class="hero-cta">
+        <a class="btn btn-lg hero-btn-primary" href="{{ url_for('auth.login') }}">{{ icon('sparkles', 'icon') }} Get started</a>
+        <a class="btn btn-lg hero-btn-ghost" href="{{ url_for('main.index') }}#discover">{{ icon('search', 'icon') }} Discover places</a>
+      </div>
+    </div>
+    <div class="hero-split-photo" aria-hidden="true">
+      <div class="hero-photo-frame">
+        <img src="{{ hero_image }}" alt="A place to stay in Minglanilla">
+        <div class="hero-photo-badge">
+          {{ icon('home', 'icon') }}
+          <span>A place to stay</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ---- Discover: search filter + horizontal card swipe ------------------ #}
+<section class="section" id="discover">
+  <div class="container">
+    <div class="section-head">
+      <span class="badge badge-navy">{{ icon('compass', 'icon icon-sm') }} Discover</span>
+      <h2 class="mt-2">Find a place that fits you</h2>
+      <p>Browse available rentals across Minglanilla. Filter by barangay, type, or budget.</p>
+    </div>
+
+    <form class="discover-filter" method="get" action="{{ url_for('main.index') }}#discover">
+      <div class="discover-row">
+        <select class="select" name="barangay">
+          <option value="">All barangays</option>
+          {% for b in C.BARANGAYS %}<option value="{{ b }}" {{ 'selected' if barangay == b }}>{{ b }}</option>{% endfor %}
+        </select>
+        <select class="select" name="type">
+          <option value="">All types</option>
+          {% for value, label in C.ACCOMMODATION_TYPE_LABELS.items() %}
+          <option value="{{ value }}" {{ 'selected' if atype == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select class="select" name="price">
+          <option value="">Any price</option>
+          <option value="1000" {{ 'selected' if price == 1000 }}>Under PHP 1,000</option>
+          <option value="2000" {{ 'selected' if price == 2000 }}>Under PHP 2,000</option>
+          <option value="3000" {{ 'selected' if price == 3000 }}>Under PHP 3,000</option>
+          <option value="5000" {{ 'selected' if price == 5000 }}>Under PHP 5,000</option>
+          <option value="8000" {{ 'selected' if price == 8000 }}>Under PHP 8,000</option>
+        </select>
+        <button class="btn discover-search-btn" type="submit" aria-label="Search">{{ icon('search', 'icon') }}</button>
+      </div>
+    </form>
+
+    <div class="discover-rail-wrap">
+      <button class="rail-nav rail-prev" data-rail-prev aria-label="Previous">{{ icon('chevron-left', 'icon') }}</button>
+      <div class="discover-rail">
+        {% for entry in featured %}
+        <div class="discover-card">{{ property_card(entry['property'], room=entry['room']) }}</div>
+        {% else %}
+        <div class="empty" style="flex:1">
+          <div class="empty-icon">{{ icon('search-x', 'icon-lg') }}</div>
+          <h3>No listings yet</h3>
+          <p>Check back soon or browse all accommodations.</p>
+        </div>
+        {% endfor %}
+      </div>
+      <button class="rail-nav rail-next" data-rail-next aria-label="Next">{{ icon('chevron-right', 'icon') }}</button>
+    </div>
+    <div class="text-center mt-2">
+      <a class="btn btn-outline" href="{{ url_for('main.explore', barangay=barangay or none, type=atype or none, price=price or none) }}">{{ icon('layout-grid', 'icon icon-sm') }} View all listings</a>
+    </div>
+  </div>
+</section>
+
+{# ---- About ------------------------------------------------------------- #}
+<section class="section" id="about" style="background:var(--surface)">
+  <div class="container">
+    <div class="grid grid-2" style="align-items:center;gap:2.5rem">
+      <div>
+        <span class="badge badge-navy">{{ icon('info', 'icon icon-sm') }} About</span>
+        <h2 class="mt-2">Finding the right place to stay should feel simple, not stressful.</h2>
+        <p>Our platform was created to make accommodation searching and management easier for people in {{ C.MUNICIPALITY }}, {{ C.PROVINCE }}. We bring different accommodation options together in one convenient platform, helping users discover boarding houses, dormitories, apartments, and rental rooms that suit their needs and budget.</p>
+        <p>With features that allow users to explore, compare, and save their favorites, we aim to make finding a comfortable place to stay a better and easier experience.</p>
+        <p class="strong" style="color:var(--navy-700)">Our goal is simple: To help everyone find a place they can comfortably call home.</p>
+      </div>
+      <div class="card" style="overflow:hidden">
+        <div class="dest-thumb" style="aspect-ratio:4/3;background-image:url('{{ url_for('static', filename='assets/boarding_house_1.jpg') }}')"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ---- Stats ------------------------------------------------------------- #}
+<section class="section" style="padding:2rem 0">
+  <div class="container">
+    <div class="grid grid-4" style="text-align:center">
+      <div><div class="hero-stat-value" style="color:var(--navy-700)">{{ stats.properties }}</div><div class="muted">Active listings</div></div>
+      <div><div class="hero-stat-value" style="color:var(--navy-700)">{{ stats.available_rooms }}</div><div class="muted">Rooms available</div></div>
+      <div><div class="hero-stat-value" style="color:var(--navy-700)">{{ stats.barangays }}</div><div class="muted">Barangays covered</div></div>
+      <div><div class="hero-stat-value" style="color:var(--navy-700)">{{ stats.owners }}</div><div class="muted">Property owners</div></div>
+    </div>
+  </div>
+</section>
+
+{# ---- How it works ------------------------------------------------------ #}
+<section class="section" id="how-it-works">
+  <div class="container">
+    <div class="section-head">
+      <h2>How it works</h2>
+      <p>From your first search to the day you move in &mdash; searching, saving and reserving in four simple steps.</p>
+    </div>
+    <div class="grid grid-4" style="align-items:stretch">
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">1</div>
+        <h4>Set your preference</h4>
+        <p class="muted mb-0">Save the facilities and house policies that matter to you once. Every search then respects them, so you never tick the same boxes twice.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">2</div>
+        <h4>Search and explore</h4>
+        <p class="muted mb-0">Browse by barangay and type, narrow by budget and capacity, and optionally look for a stay near your school or workplace.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">3</div>
+        <h4>Save your favorites</h4>
+        <p class="muted mb-0">Tap the heart to shortlist a place. You can save without an account &mdash; your picks stay with you until you sign up.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">4</div>
+        <h4>Reserve and move in</h4>
+        <p class="muted mb-0">Create a free account to send a reservation request, then track your rent and manage your stay once approved.</p>
+      </div>
+    </div>
+    <div class="text-center mt-3">
+      <a class="btn btn-outline" href="{{ url_for('main.explore') }}">{{ icon('search', 'icon icon-sm') }} Start exploring</a>
+    </div>
+  </div>
+</section>
+
+{# ---- Owner CTA (no gap before footer) ---------------------------------- #}
+<section class="section owner-cta" style="background:var(--navy-900);color:#fff;margin-bottom:0">
+  <div class="container row-between wrap">
+    <div>
+      <h2 style="color:#fff">Own or manage a rental property?</h2>
+      <p style="color:var(--blue-200);margin-bottom:0">List your units, handle reservations, record payments and coordinate staff &mdash; all from one dashboard.</p>
+    </div>
+    <div class="row">
+      <a class="btn btn-light btn-lg" href="{{ url_for('auth.register') }}">{{ icon('building-2', 'icon') }} Register as owner</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

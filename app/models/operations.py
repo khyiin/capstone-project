@@ -1,0 +1,200 @@
+"""Announcements, maintenance, staff tasks, reviews, notifications, activity log."""
+from __future__ import annotations
+
+from .. import constants as C
+from ..extensions import db
+from .base import TimestampMixin, utcnow
+
+
+class Announcement(TimestampMixin, db.Model):
+    """A message published by an owner/staff to tenants of a property."""
+
+    __tablename__ = "announcements"
+
+    id = db.Column(db.Integer, primary_key=True)
+    property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="CASCADE"), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
+
+    title = db.Column(db.String(190), nullable=False)
+    body = db.Column(db.Text, nullable=False)
+    category = db.Column(db.Enum(*C.ANNOUNCEMENT_CATEGORIES, name="announcement_category"), nullable=False, default="general")
+    visibility = db.Column(db.Enum(*C.ANNOUNCEMENT_VISIBILITIES, name="announcement_visibility"), nullable=False, default=C.ANNOUNCEMENT_PUBLISHED, index=True)
+    approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    published_at = db.Column(db.DateTime)
+
+    listing = db.relationship("Property", backref=db.backref("announcements", lazy="dynamic"))
+    owner = db.relationship("User", foreign_keys=[owner_id])
+    author = db.relationship("User", foreign_keys=[author_id])
+
+    @property
+    def category_label(self) -> str:
+        return C.ANNOUNCEMENT_CATEGORY_LABELS.get(self.category, self.category)
+
+    @property
+    def visibility_label(self) -> str:
+        return C.ANNOUNCEMENT_VISIBILITY_LABELS.get(self.visibility, self.visibility)
+
+
+class MaintenanceRequest(TimestampMixin, db.Model):
+    """A concern reported by a tenant about their rental space."""
+
+    __tablename__ = "maintenance_requests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True)
+    room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="SET NULL"), index=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    assigned_to_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
+
+    title = db.Column(db.String(190), nullable=False)
+    category = db.Column(db.Enum(*C.MAINTENANCE_CATEGORIES, name="maintenance_category"), nullable=False, default="other")
+    description = db.Column(db.Text, nullable=False)
+    attachment = db.Column(db.String(255))
+    priority = db.Column(db.Enum(*C.PRIORITIES, name="maintenance_priority"), nullable=False, default=C.PRIORITY_MEDIUM, index=True)
+    status = db.Column(db.Enum(*C.MAINTENANCE_STATUSES, name="maintenance_status"), nullable=False, default=C.MT_SUBMITTED, index=True)
+    resolved_at = db.Column(db.DateTime)
+
+    listing = db.relationship("Property", backref=db.backref("maintenance_requests", lazy="dynamic"))
+    room = db.relationship("Room")
+    tenant = db.relationship("User", foreign_keys=[tenant_id], backref=db.backref("maintenance_requests", lazy="dynamic"))
+    assigned_to = db.relationship("User", foreign_keys=[assigned_to_id])
+    updates = db.relationship(
+        "MaintenanceUpdate", back_populates="request", cascade="all, delete-orphan", order_by="MaintenanceUpdate.created_at"
+    )
+
+    @property
+    def status_label(self) -> str:
+        return C.MAINTENANCE_STATUS_LABELS.get(self.status, self.status)
+
+    @property
+    def status_tone(self) -> str:
+        return C.MAINTENANCE_STATUS_TONES.get(self.status, "muted")
+
+    @property
+    def priority_label(self) -> str:
+        return C.PRIORITY_LABELS.get(self.priority, self.priority)
+
+    @property
+    def priority_tone(self) -> str:
+        return C.PRIORITY_TONES.get(self.priority, "muted")
+
+    @property
+    def category_label(self) -> str:
+        return C.MAINTENANCE_CATEGORY_LABELS.get(self.category, self.category)
+
+
+class MaintenanceUpdate(db.Model):
+    __tablename__ = "maintenance_updates"
+
+    id = db.Column(db.Integer, primary_key=True)
+    request_id = db.Column(db.Integer, db.ForeignKey("maintenance_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    message = db.Column(db.Text, nullable=False)
+    attachment = db.Column(db.String(255))
+    status_set = db.Column(db.String(30))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    request = db.relationship("MaintenanceRequest", back_populates="updates")
+    author = db.relationship("User")
+
+
+class Task(TimestampMixin, db.Model):
+    """An operational task assigned by an owner to a staff member."""
+
+    __tablename__ = "tasks"
+
+    id = db.Column(db.Integer, primary_key=True)
+    property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="SET NULL"), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    assigned_to_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    title = db.Column(db.String(190), nullable=False)
+    description = db.Column(db.Text)
+    due_date = db.Column(db.Date)
+    priority = db.Column(db.Enum(*C.PRIORITIES, name="task_priority"), nullable=False, default=C.PRIORITY_MEDIUM)
+    status = db.Column(db.Enum(*C.TASK_STATUSES, name="task_status"), nullable=False, default=C.TASK_OPEN, index=True)
+    completed_at = db.Column(db.DateTime)
+
+    listing = db.relationship("Property", backref=db.backref("tasks", lazy="dynamic"))
+    owner = db.relationship("User", foreign_keys=[owner_id])
+    assigned_to = db.relationship("User", foreign_keys=[assigned_to_id], backref=db.backref("tasks", lazy="dynamic"))
+
+    @property
+    def status_label(self) -> str:
+        return C.TASK_STATUS_LABELS.get(self.status, self.status)
+
+    @property
+    def status_tone(self) -> str:
+        return C.TASK_STATUS_TONES.get(self.status, "muted")
+
+    @property
+    def priority_label(self) -> str:
+        return C.PRIORITY_LABELS.get(self.priority, self.priority)
+
+    @property
+    def priority_tone(self) -> str:
+        return C.PRIORITY_TONES.get(self.priority, "muted")
+
+
+class Review(TimestampMixin, db.Model):
+    """A verified tenant's rating of a property."""
+
+    __tablename__ = "reviews"
+    __table_args__ = (db.UniqueConstraint("tenant_id", "property_id", name="uq_tenant_property_review"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="SET NULL"))
+    agreement_id = db.Column(db.Integer, db.ForeignKey("rental_agreements.id", ondelete="SET NULL"))
+
+    rating = db.Column(db.Integer, nullable=False, default=5)
+    cleanliness_rating = db.Column(db.Integer)
+    safety_rating = db.Column(db.Integer)
+    value_rating = db.Column(db.Integer)
+    comment = db.Column(db.Text)
+    is_verified = db.Column(db.Boolean, nullable=False, default=False)
+    status = db.Column(db.Enum(*C.REVIEW_STATUSES, name="review_status"), nullable=False, default=C.REVIEW_PUBLISHED, index=True)
+
+    listing = db.relationship("Property", backref=db.backref("reviews", lazy="dynamic"))
+    tenant = db.relationship("User", backref=db.backref("reviews", lazy="dynamic"))
+    room = db.relationship("Room")
+
+    @property
+    def status_label(self) -> str:
+        return C.REVIEW_STATUS_LABELS.get(self.status, self.status)
+
+
+class Notification(db.Model):
+    """In-app notification for a user."""
+
+    __tablename__ = "notifications"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = db.Column(db.String(190), nullable=False)
+    message = db.Column(db.Text)
+    category = db.Column(db.String(40), default="general")
+    link = db.Column(db.String(255))
+    is_read = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    user = db.relationship("User", backref=db.backref("notifications", lazy="dynamic"))
+
+
+class ActivityLog(db.Model):
+    """Audit trail of important actions performed in the system."""
+
+    __tablename__ = "activity_logs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    action = db.Column(db.String(80), nullable=False, index=True)
+    entity_type = db.Column(db.String(60))
+    entity_id = db.Column(db.Integer)
+    description = db.Column(db.String(255))
+    ip_address = db.Column(db.String(60))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+
+    user = db.relationship("User")

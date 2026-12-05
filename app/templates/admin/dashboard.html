@@ -1,0 +1,88 @@
+{% extends "layouts/admin.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Overview - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Administrator overview{% endblock %}
+{% block page_title %}Welcome back, {{ current_user.first_name }}{% endblock %}
+{% block page_sub %}<p class="sub">Account management for every seeker, owner and staff member on {{ APP_NAME }}.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn" href="{{ url_for('admin.accounts') }}">{{ icon('users', 'icon icon-sm') }} Manage accounts</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-4 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('users') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.total_users }}</div><div class="stat-label">Total accounts</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('user-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.active_accounts }}</div><div class="stat-label">Active accounts</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('clock') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.pending_accounts }}</div><div class="stat-label">Pending verification</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('user-x') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.suspended_accounts }}</div><div class="stat-label">Suspended</div></div>
+  </div>
+</div>
+
+<div class="grid grid-4 mb-3">
+  {% for role in C.ROLES %}
+  <a class="stat" href="{{ url_for('admin.accounts', role=role) }}">
+    <span class="stat-icon">{{ icon('user') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ role_counts.get(role, 0) }}</div><div class="stat-label">{{ C.ROLE_LABELS.get(role, role) }}</div></div>
+  </a>
+  {% endfor %}
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('user-plus', 'icon') }} Newest accounts</h3>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.accounts') }}">View all</a>
+    </div>
+    {% if recent_accounts %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for account in recent_accounts %}
+      <li>
+        <span class="stat-icon">{{ icon('user') }}</span>
+        <div class="grow">
+          <a class="strong" href="{{ url_for('admin.account_detail', user_id=account.id) }}">{{ account.full_name }}</a>
+          <div class="muted" style="font-size:.8rem">{{ account.role_label }} &middot; {{ account.created_at | relative_time }}</div>
+        </div>
+        {{ badge(account.status_label, account.status_tone) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No accounts yet', 'Registered accounts will appear here.', 'users') }}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('scroll-text', 'icon') }} Recent activity</h3>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.activity_log') }}">View all</a>
+    </div>
+    {% if recent_activity %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for entry in recent_activity %}
+      <li>
+        <span class="stat-icon">{{ icon('activity') }}</span>
+        <div class="grow">
+          <span class="strong">{{ entry.description or entry.action }}</span>
+          <div class="muted" style="font-size:.8rem">
+            {{ entry.user.short_name if entry.user else 'System' }} &middot; {{ entry.created_at | relative_time }}
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No activity yet', 'Administrative and system actions will be recorded here.', 'activity') }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

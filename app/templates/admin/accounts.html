@@ -1,0 +1,80 @@
+{% extends "layouts/admin.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, pagination %}
+{% block title %}Accounts - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Account management{% endblock %}
+{% block page_title %}Account management{% endblock %}
+{% block page_sub %}<p class="sub">{{ page.total }} account(s) registered in the system.</p>{% endblock %}
+
+{% block content %}
+<div class="row-between wrap mb-3" style="gap:.5rem">
+  <div class="tabs">
+    <a class="tab {{ 'active' if not role }}" href="{{ url_for('admin.accounts', q=q, status=status) }}">All roles</a>
+    {% for role_value in C.ROLES %}
+    <a class="tab {{ 'active' if role == role_value }}" href="{{ url_for('admin.accounts', role=role_value, q=q, status=status) }}">
+      {{ C.ROLE_LABELS.get(role_value, role_value) }} <span class="muted">({{ counts.get(role_value, 0) }})</span>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+
+<form class="field-inline mb-3" method="get" action="{{ url_for('admin.accounts') }}">
+  <div class="field">
+    <label class="label" for="q">Search</label>
+    <input class="input" type="search" id="q" name="q" value="{{ q }}" placeholder="Name or email">
+  </div>
+  <div class="field">
+    <label class="label" for="role">Role</label>
+    <select class="select" id="role" name="role" data-autosubmit>
+      <option value="">All roles</option>
+      {% for role_value in C.ROLES %}
+      <option value="{{ role_value }}" {{ 'selected' if role == role_value }}>{{ C.ROLE_LABELS.get(role_value, role_value) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="status">Status</label>
+    <select class="select" id="status" name="status" data-autosubmit>
+      <option value="">All statuses</option>
+      {% for status_value in C.USER_STATUSES %}
+      <option value="{{ status_value }}" {{ 'selected' if status == status_value }}>{{ C.USER_STATUS_LABELS.get(status_value, status_value) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('search', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if accounts %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Account</th><th>Role</th><th>Contact</th><th>Status</th><th>Registered</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for account in accounts %}
+        <tr>
+          <td>
+            <div class="row-center" style="gap:.6rem">
+              <span class="avatar avatar-sm">{{ account.initials }}</span>
+              <div>
+                <a class="strong" href="{{ url_for('admin.account_detail', user_id=account.id) }}">{{ account.full_name }}</a>
+                <div class="muted" style="font-size:.78rem">{{ account.email }}</div>
+              </div>
+            </div>
+          </td>
+          <td>{{ badge(account.role_label, 'navy') }}</td>
+          <td>{{ account.phone or '-' }}</td>
+          <td>{{ badge(account.status_label, account.status_tone, True) }}</td>
+          <td class="nowrap">{{ account.created_at | human_date }}</td>
+          <td class="text-right"><a class="btn btn-outline btn-sm" href="{{ url_for('admin.account_detail', user_id=account.id) }}">{{ icon('eye', 'icon icon-sm') }} Open</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ pagination(page, 'admin.accounts') }}
+{% else %}
+{{ empty_state('No accounts found', 'No accounts match the selected filters.', 'users') }}
+{% endif %}
+{% endblock %}

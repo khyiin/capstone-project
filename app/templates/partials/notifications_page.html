@@ -1,0 +1,45 @@
+{# Shared notifications page. Rendered by every role blueprint with:
+     layout          - the layout template to extend
+     notifications   - the Notification rows to show
+     back_endpoint   - endpoint name for the "back" link
+     read_endpoint   - endpoint that marks a notification read (POST, expects notification_id) #}
+{% extends layout %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Notifications - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Notifications{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+{% block page_sub %}<p class="sub">Updates about your reservations, rental and account activity.</p>{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h3>{{ notifications | length }} notification(s)</h3>
+    <a class="btn btn-outline btn-sm" href="{{ url_for(back_endpoint) }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to dashboard</a>
+  </div>
+  {% if notifications %}
+  <ul class="list-rows" style="padding:0 1.15rem">
+    {% for note in notifications %}
+    <li>
+      <span class="stat-icon">{{ icon('bell') }}</span>
+      <div class="grow">
+        <div class="row-between wrap">
+          <span class="strong">{{ note.title }}</span>
+          <span class="muted" style="font-size:.76rem">{{ note.created_at | relative_time }}</span>
+        </div>
+        {% if note.message %}<div class="muted" style="font-size:.85rem">{{ note.message }}</div>{% endif %}
+        <div class="row-center mt-1 wrap" style="gap:.5rem">
+          {% if note.category %}{{ badge(note.category | replace('_', ' '), 'outline') }}{% endif %}
+          {% if not note.is_read %}{{ badge('Unread', 'info', True) }}{% endif %}
+          <form method="post" action="{{ url_for(read_endpoint, notification_id=note.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-ghost btn-sm" type="submit">Open {{ icon('arrow-right', 'icon icon-sm') }}</button>
+          </form>
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ empty_state('No notifications', 'You are all caught up. New updates will appear here.', 'bell-off') }}
+  {% endif %}
+</div>
+{% endblock %}

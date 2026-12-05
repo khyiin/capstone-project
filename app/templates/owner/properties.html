@@ -1,0 +1,90 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, sample_flag %}
+{% block title %}Listings - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Listings{% endblock %}
+{% block page_title %}My properties{% endblock %}
+{% block page_sub %}<p class="sub">Each property is one shared container. Add and manage all of its rooms inside that property.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn" href="{{ url_for('owner.property_form') }}">{{ icon('plus', 'icon icon-sm') }} New property</a>
+{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.properties') }}">
+  <div class="field">
+    <label class="label" for="availability">Room status</label>
+    <select class="select" id="availability" name="availability">
+      <option value="" {{ 'selected' if not availability }}>All rooms</option>
+      <option value="available" {{ 'selected' if availability == 'available' }}>Available</option>
+      <option value="occupied" {{ 'selected' if availability == 'occupied' }}>Occupied</option>
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('list-filter', 'icon icon-sm') }} Organize</button></div>
+</form>
+
+{% if sections %}
+<div class="stack">
+  {% for section in sections %}
+  <section class="card">
+    <div class="card-header row-between wrap">
+      <div>
+        <span class="badge badge-navy">{{ section.property.type_label }}</span>
+        {% if not section.property.is_active %}<span class="badge badge-muted">Unpublished</span>{% endif %}
+        {% if section.property.is_sample %}{{ sample_flag() }}{% endif %}
+        <h2 class="mb-0 mt-1">{{ section.property.name }}</h2>
+        <div class="muted" style="font-size:.86rem">{{ section.property.location_label }} &middot; {{ section.rooms | length }} room(s) shown</div>
+      </div>
+      <a class="btn btn-outline btn-sm"
+         href="{{ url_for('owner.room_form', property_id=section.property.id) }}">
+        {{ icon('plus', 'icon icon-sm') }} Add room to this property
+      </a>
+    </div>
+    {% if section.rooms %}
+    <div class="grid grid-3 card-body">
+      {% for room in section.rooms %}
+      <article class="property-card">
+        <a class="property-thumb" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">
+          {% if section.property.primary_photo %}
+            <img src="{{ section.property.primary_photo }}" alt="{{ section.property.name }} Room {{ room.room_number }}" loading="lazy">
+          {% else %}
+            <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
+          {% endif %}
+        </a>
+        <div class="property-body">
+          <h3 class="property-title"><a href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">Room {{ room.room_number }}</a></h3>
+          <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ section.property.location_label }}</div>
+          <div class="property-price">{{ room.monthly_price | peso }} <small>/ month</small></div>
+          <div class="property-meta">
+            <span class="chip chip-sm">{{ room.floor or 'Floor not specified' }}</span>
+            <span class="chip chip-sm">{{ room.open_slots }} / {{ room.capacity }} slots</span>
+            {{ badge(room.availability_label, room.availability_tone) }}
+          </div>
+        </div>
+        <div class="property-actions">
+          <a class="btn btn-outline btn-sm grow" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">{{ icon('eye', 'icon icon-sm') }} Property</a>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.room_edit', room_id=room.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit room</a>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card-body">
+      {{ empty_state('No rooms match this status', 'Change the availability filter or add a room to this property.', 'door-open') }}
+    </div>
+    {% endif %}
+    <div class="card-footer row-between wrap">
+      <span class="muted">{{ section.property.policy_summary | length }} selected rule(s) &middot; {{ section.property.amenities | length }} amenity(ies)</span>
+      <div class="row-center">
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.property_edit', property_id=section.property.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit property details</a>
+        <form method="post" action="{{ url_for('owner.property_delete', property_id=section.property.id) }}" data-confirm="Delete '{{ section.property.name }}' and all its rooms and history?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-ghost btn-sm" type="submit" title="Delete property">{{ icon('trash-2', 'icon icon-sm') }} Delete property</button>
+        </form>
+      </div>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+{{ empty_state('No properties yet', 'Create a property and its first room. You can add more rooms inside that property afterward.', 'building-2') }}
+{% endif %}
+{% endblock %}

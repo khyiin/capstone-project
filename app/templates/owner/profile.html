@@ -1,0 +1,64 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, render_field, detail %}
+{% block title %}My profile - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}My profile{% endblock %}
+{% block page_title %}My profile{% endblock %}
+{% block page_sub %}<p class="sub">Keep your contact details up to date so tenants and staff can reach you.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('user', 'icon') }} Personal details</h3></div>
+    <form class="card-body" method="post" action="{{ url_for('owner.profile') }}">
+      {{ form.hidden_tag() }}
+      <input type="hidden" name="form_name" value="profile">
+      <div class="grid grid-2">
+        {{ render_field(form.first_name) }}
+        {{ render_field(form.middle_name, placeholder='Optional') }}
+      </div>
+      <div class="grid grid-2">
+        {{ render_field(form.last_name) }}
+        {{ render_field(form.phone, placeholder='e.g. 0917 000 0000') }}
+      </div>
+      <div class="grid grid-2">
+        {{ render_field(form.gender) }}
+        {{ render_field(form.birthdate) }}
+      </div>
+      <div class="grid grid-2">
+        {{ render_field(form.barangay) }}
+        {{ render_field(form.address_line, placeholder='Street / house number') }}
+      </div>
+      <button class="btn" type="submit">{{ icon('save', 'icon icon-sm') }} Save changes</button>
+    </form>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('badge-check', 'icon') }} Account</h3></div>
+      <div class="card-body">
+        <div class="detail-list">
+          {{ detail('Email address', current_user.email) }}
+          {{ detail('Role', current_user.role_label) }}
+          {{ detail('Account status', current_user.status_label) }}
+          {{ detail('Member since', current_user.created_at | human_date) }}
+          {{ detail('Staff accounts', staff | length) }}
+        </div>
+        <a class="btn btn-outline btn-sm mt-2" href="{{ url_for('owner.staff') }}">{{ icon('user-cog', 'icon icon-sm') }} Manage staff</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('lock', 'icon') }} Change password</h3></div>
+      <form class="card-body" method="post" action="{{ password_action }}">
+        {{ password_form.hidden_tag() }}
+        {{ render_field(password_form.current_password) }}
+        <div class="grid grid-2">
+          {{ render_field(password_form.new_password) }}
+          {{ render_field(password_form.confirm_password) }}
+        </div>
+        <button class="btn btn-block" type="submit">{{ icon('key-round', 'icon icon-sm') }} Update password</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

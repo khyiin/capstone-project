@@ -1,0 +1,54 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon %}
+{% block title %}Default preference - {{ APP_NAME }}{% endblock %}
+{% block page_title %}Default preference{% endblock %}
+{% block page_sub %}<p class="sub">Choose only the facilities and room policies that matter to you. Matching listings and suitability scores will use these choices.</p>{% endblock %}
+
+{% block content %}
+<form method="post" id="preference-form">
+  {{ form.hidden_tag() }}
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('check-circle-2', 'icon') }} Facilities you need</h3></div>
+    <div class="card-body stack">
+      {% for category, amenities in grouped_amenities.items() %}
+      <div>
+        <div class="section-title">{{ category }}</div>
+        <div class="checkbox-grid">
+          {% for amenity in amenities %}
+          <label class="checkbox-row">
+            <input type="checkbox" form="preference-form" name="amenities" value="{{ amenity.id }}" {{ 'checked' if amenity.id in selected_amenities }}>
+            <span>{{ amenity.name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('shield-check', 'icon') }} Room rules and policies you prefer</h3></div>
+    <div class="card-body">
+      <div class="checkbox-grid">
+        {% for flag, label in policy_flags %}
+        <label class="checkbox-row">
+          <input type="checkbox" form="preference-form" name="policies" value="{{ flag }}" data-policy-flag="{{ flag }}" {{ 'checked' if flag in selected_policies }}>
+          <span>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <button class="btn btn-lg" type="submit">{{ icon('save', 'icon') }} Save default preference</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.MINGLA_POLICY_PAIRS = {{ C.POLICY_EXCLUSIVE_PAIRS | tojson }};
+</script>
+{% endblock %}

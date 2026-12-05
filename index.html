@@ -1,0 +1,1162 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MinglaRent - Affordable residential rentals in Minglanilla, Cebu</title>
+  <meta name="description" content="Find and manage affordable residential rentals in Minglanilla, Cebu. Search by budget, destination and amenities with transparent matching.">
+  <meta name="theme-color" content="#0b2440">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+/* ==========================================================================
+   MinglaRent - Design system
+   Palette: navy blue + muted blue. Font: Poppins. No emojis, icon-font free
+   (Lucide SVGs are injected by app.js).
+   ========================================================================== */
+
+:root {
+  /* Navy scale */
+  --navy-950: #071a30;
+  --navy-900: #0b2440;
+  --navy-800: #103357;
+  --navy-700: #17446f;
+  --navy-600: #1e5790;
+  /* Muted blue scale */
+  --blue-500: #3273b5;
+  --blue-400: #5a90c5;
+  --blue-300: #8fb3d6;
+  --blue-200: #bcd3e9;
+  --blue-100: #dbe8f5;
+  --blue-50: #eef4fb;
+
+  --ink: #0f2233;
+  --text: #23394f;
+  --muted: #5f7386;
+  --faint: #8a9bac;
+
+  --surface: #ffffff;
+  --surface-alt: #f6f9fd;
+  --bg: #f2f6fb;
+  --border: #e1e9f3;
+  --border-strong: #cfdceb;
+
+  --success: #1f7a52;
+  --success-bg: #e4f4ec;
+  --info: #1e5790;
+  --info-bg: #e5eef8;
+  --warning: #9a6407;
+  --warning-bg: #fdf2dd;
+  --danger: #b32929;
+  --danger-bg: #fbe6e6;
+  --muted-tone: #5f7386;
+  --muted-bg: #eef2f7;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(15, 34, 51, 0.06), 0 1px 3px rgba(15, 34, 51, 0.04);
+  --shadow: 0 4px 16px rgba(15, 34, 51, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 34, 51, 0.14);
+  --ring: 0 0 0 3px rgba(50, 115, 181, 0.22);
+  --sidebar-w: 258px;
+  --topbar-h: 64px;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+}
+
+h1, h2, h3, h4, h5 {
+  margin: 0 0 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.3;
+}
+h1 { font-size: 1.7rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.12rem; }
+h4 { font-size: 1rem; }
+p { margin: 0 0 0.85rem; }
+a { color: var(--navy-600); text-decoration: none; }
+a:hover { color: var(--blue-500); }
+small { font-size: 0.8rem; }
+hr { border: none; border-top: 1px solid var(--border); margin: 1.25rem 0; }
+
+.container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+.container-wide { max-width: 1360px; }
+.stack > * + * { margin-top: 1rem; }
+.stack-sm > * + * { margin-top: 0.5rem; }
+.row { display: flex; gap: 1rem; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.row-center { display: flex; align-items: center; gap: 0.6rem; }
+.wrap { flex-wrap: wrap; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.strong { font-weight: 600; color: var(--ink); }
+.nowrap { white-space: nowrap; }
+.mono { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.85em; }
+.mt-0 { margin-top: 0; } .mt-1 { margin-top: 0.5rem; } .mt-2 { margin-top: 1rem; } .mt-3 { margin-top: 1.5rem; }
+.mb-0 { margin-bottom: 0; } .mb-1 { margin-bottom: 0.5rem; } .mb-2 { margin-bottom: 1rem; } .mb-3 { margin-bottom: 1.5rem; }
+.hidden { display: none !important; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* --- Icons ---------------------------------------------------------------- */
+.icon { width: 18px; height: 18px; stroke-width: 2; flex: 0 0 auto; vertical-align: -3px; }
+.icon-sm { width: 15px; height: 15px; }
+.icon-lg { width: 22px; height: 22px; }
+.icon-xl { width: 30px; height: 30px; }
+
+/* --- Buttons -------------------------------------------------------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  padding: 0.6rem 1.05rem; border-radius: var(--radius-sm);
+  font: inherit; font-weight: 500; line-height: 1.2; cursor: pointer;
+  border: 1px solid transparent; background: var(--navy-700); color: #fff;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  text-decoration: none; white-space: nowrap;
+}
+.btn:hover { background: var(--navy-600); color: #fff; }
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.btn:disabled, .btn.disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-outline { background: transparent; color: var(--navy-700); border-color: var(--border-strong); }
+.btn-outline:hover { background: var(--blue-50); color: var(--navy-700); border-color: var(--blue-300); }
+.btn-ghost { background: transparent; color: var(--navy-700); }
+.btn-ghost:hover { background: var(--blue-50); color: var(--navy-700); }
+.btn-light { background: #fff; color: var(--navy-700); border-color: var(--border); }
+.btn-light:hover { background: var(--blue-50); color: var(--navy-700); }
+.btn-success { background: var(--success); }
+.btn-success:hover { background: #16623f; }
+.btn-danger { background: var(--danger); }
+.btn-danger:hover { background: #92201f; }
+.btn-sm { padding: 0.4rem 0.7rem; font-size: 0.82rem; }
+.btn-lg { padding: 0.78rem 1.4rem; font-size: 1rem; }
+.btn-block { width: 100%; }
+.btn-icon { padding: 0.45rem; border-radius: var(--radius-sm); }
+
+/* --- Cards ---------------------------------------------------------------- */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.card-header {
+  padding: 1rem 1.15rem; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.card-header h2, .card-header h3 { margin: 0; }
+.card-body { padding: 1.15rem; }
+.card-footer { padding: 0.85rem 1.15rem; border-top: 1px solid var(--border); background: var(--surface-alt); border-radius: 0 0 var(--radius) var(--radius); }
+.card-flush .card-body { padding: 0; }
+
+/* --- Grid ----------------------------------------------------------------- */
+.grid { display: grid; gap: 1rem; }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid-auto { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.grid-auto-sm { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+
+/* --- Badges, chips, pills ------------------------------------------------- */
+.badge {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.18rem 0.55rem; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.01em;
+  background: var(--muted-bg); color: var(--muted-tone); white-space: nowrap;
+}
+.badge-success { background: var(--success-bg); color: var(--success); }
+.badge-info { background: var(--info-bg); color: var(--info); }
+.badge-warning { background: var(--warning-bg); color: var(--warning); }
+.badge-danger { background: var(--danger-bg); color: var(--danger); }
+.badge-muted { background: var(--muted-bg); color: var(--muted-tone); }
+.badge-navy { background: var(--navy-800); color: #fff; }
+.badge-outline { background: transparent; border: 1px solid var(--border-strong); color: var(--text); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.3rem 0.65rem; border-radius: 999px; font-size: 0.78rem;
+  background: var(--blue-50); color: var(--navy-700); border: 1px solid var(--blue-100);
+}
+.chip-sm { padding: 0.2rem 0.5rem; font-size: 0.72rem; }
+.chip-icon { display: inline-flex; align-items: center; gap: 0.4rem; }
+.chip-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+.sample-flag {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--blue-500); border: 1px dashed var(--blue-300); border-radius: 999px; padding: 0.1rem 0.5rem;
+  background: var(--blue-50);
+}
+
+/* --- Forms ---------------------------------------------------------------- */
+.field { margin-bottom: 1rem; }
+.label { display: block; margin-bottom: 0.35rem; font-weight: 500; color: var(--ink); font-size: 0.86rem; }
+.label .req { color: var(--danger); }
+.input, .select, .textarea {
+  width: 100%; padding: 0.6rem 0.75rem; font: inherit; color: var(--ink);
+  background: #fff; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--blue-400); box-shadow: var(--ring); }
+.textarea { min-height: 110px; resize: vertical; }
+.select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235f7386' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.7rem center; padding-right: 2rem; }
+.help { margin-top: 0.3rem; font-size: 0.78rem; color: var(--muted); }
+.errors { margin-top: 0.3rem; font-size: 0.78rem; color: var(--danger); }
+.checkbox-row { display: flex; align-items: flex-start; gap: 0.55rem; }
+.checkbox-row input[type="checkbox"] { margin-top: 0.28rem; width: 16px; height: 16px; accent-color: var(--navy-700); }
+.checkbox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.6rem; }
+.input-group { display: flex; }
+.input-group .input { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.input-group .btn { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.field-inline { display: flex; gap: 0.6rem; align-items: end; flex-wrap: wrap; }
+.field-inline .field { margin-bottom: 0; flex: 1 1 150px; }
+.search-bar { display: flex; gap: 0.5rem; align-items: stretch; }
+.search-bar .input { flex: 1 1 auto; }
+.filter-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.filter-panel summary { cursor: pointer; padding: 0.85rem 1.1rem; font-weight: 600; color: var(--ink); list-style: none; display: flex; align-items: center; gap: 0.5rem; }
+.filter-panel summary::-webkit-details-marker { display: none; }
+.filter-panel[open] summary { border-bottom: 1px solid var(--border); }
+.filter-body { padding: 1.1rem; }
+.range-value { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy-700); }
+
+/* --- Tables --------------------------------------------------------------- */
+.table-wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.table th, .table td { padding: 0.7rem 0.85rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table thead th { background: var(--surface-alt); color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.table tbody tr:hover { background: var(--blue-50); }
+.table tbody tr:last-child td { border-bottom: none; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table-compact th, .table-compact td { padding: 0.5rem 0.6rem; }
+
+/* --- Stat cards ----------------------------------------------------------- */
+.stat { display: flex; align-items: flex-start; gap: 0.85rem; padding: 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.stat-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: var(--radius-sm); background: var(--blue-50); color: var(--navy-600); flex: 0 0 auto; }
+.stat-body { min-width: 0; }
+.stat-value { font-size: 1.45rem; font-weight: 600; color: var(--ink); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat-label { font-size: 0.8rem; color: var(--muted); }
+.stat-trend { font-size: 0.76rem; }
+
+/* --- Avatar --------------------------------------------------------------- */
+.avatar {
+  display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  background: var(--navy-700); color: #fff; font-weight: 600; font-size: 0.82rem; flex: 0 0 auto;
+  letter-spacing: 0.02em;
+}
+.avatar-lg { width: 56px; height: 56px; font-size: 1.1rem; }
+.avatar-sm { width: 30px; height: 30px; font-size: 0.7rem; }
+
+/* --- Progress & factors --------------------------------------------------- */
+.progress { height: 8px; background: var(--blue-100); border-radius: 999px; overflow: hidden; }
+.progress > span { display: block; height: 100%; background: var(--navy-600); border-radius: 999px; transition: width 0.4s ease; }
+.progress-success > span { background: var(--success); }
+.progress-warning > span { background: var(--warning); }
+.progress-danger > span { background: var(--danger); }
+.progress-lg { height: 12px; }
+
+.factor-row { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.75rem; align-items: center; padding: 0.55rem 0; border-bottom: 1px dashed var(--border); }
+.factor-row:last-child { border-bottom: none; }
+.factor-name { font-size: 0.86rem; color: var(--ink); font-weight: 500; }
+.factor-score { font-size: 0.82rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.factor-detail { grid-column: 1 / -1; font-size: 0.78rem; color: var(--muted); }
+.factor-bar { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--blue-100); overflow: hidden; }
+.factor-bar > span { display: block; height: 100%; background: var(--blue-400); }
+.factor-excellent > span { background: var(--success); }
+.factor-good > span { background: var(--blue-500); }
+.factor-fair > span { background: var(--warning); }
+.factor-low > span { background: var(--danger); }
+
+/* --- Suitability score ring ---------------------------------------------- */
+.score { display: flex; align-items: center; gap: 0.85rem; }
+.score-ring {
+  --pct: 0; --ring-color: var(--navy-600);
+  position: relative; width: 68px; height: 68px; border-radius: 50%;
+  background: conic-gradient(var(--ring-color) calc(var(--pct) * 1%), var(--blue-100) 0);
+  display: grid; place-items: center; flex: 0 0 auto;
+}
+.score-ring::after { content: ""; position: absolute; inset: 7px; background: var(--surface); border-radius: 50%; }
+.score-ring > span { position: relative; z-index: 1; font-weight: 600; color: var(--ink); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.score-ring-sm { width: 52px; height: 52px; }
+.score-ring-sm > span { font-size: 0.8rem; }
+.score-ring-sm::after { inset: 5px; }
+.band-excellent { --ring-color: var(--success); }
+.band-good { --ring-color: var(--blue-500); }
+.band-fair { --ring-color: var(--warning); }
+.band-low { --ring-color: var(--danger); }
+.score-meta { min-width: 0; }
+.score-band { font-weight: 600; color: var(--ink); }
+
+/* --- Property cards ------------------------------------------------------- */
+.property-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); transition: box-shadow 0.18s ease, transform 0.18s ease; height: 100%; }
+.property-card:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
+.property-thumb { position: relative; aspect-ratio: 4 / 3; background: var(--blue-100); overflow: hidden; }
+.property-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.property-thumb .thumb-badges { position: absolute; top: 0.6rem; left: 0.6rem; display: flex; gap: 0.35rem; flex-wrap: wrap; max-width: calc(100% - 1.2rem); }
+.property-thumb .thumb-score { position: absolute; bottom: 0.6rem; right: 0.6rem; }
+.property-body { padding: 0.95rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; flex: 1 1 auto; }
+.property-title { font-size: 1rem; font-weight: 600; color: var(--ink); margin: 0; }
+.property-loc { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; gap: 0.3rem; }
+.property-price { font-size: 1.05rem; font-weight: 600; color: var(--navy-700); }
+.property-price small { font-weight: 400; color: var(--muted); font-size: 0.76rem; }
+.property-meta { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: auto; }
+.property-actions { display: flex; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--border); background: var(--surface-alt); }
+.compare-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; color: var(--muted); cursor: pointer; }
+
+/* --- Destination cards ---------------------------------------------------- */
+.dest-card { display: block; padding: 0 !important; text-decoration: none; color: inherit; overflow: hidden; transition: transform .15s ease, box-shadow .15s ease; }
+.dest-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.dest-thumb { aspect-ratio: 16 / 10; background: var(--blue-100) center / cover no-repeat; }
+
+/* --- Comparison ----------------------------------------------------------- */
+.compare-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.compare-table th, .compare-table td { padding: 0.75rem 0.85rem; border: 1px solid var(--border); vertical-align: top; }
+.compare-table thead th { background: var(--surface-alt); }
+.compare-table th.rowhead { background: var(--surface-alt); font-weight: 600; color: var(--muted); text-align: left; width: 190px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.compare-table .best { color: var(--success); font-weight: 600; }
+.compare-thumb { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 0.5rem; }
+
+/* --- Tabs ----------------------------------------------------------------- */
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tab { padding: 0.6rem 0.95rem; font-size: 0.88rem; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab:hover { color: var(--navy-700); }
+.tab.active { color: var(--navy-700); border-bottom-color: var(--navy-600); }
+
+/* --- Empty states --------------------------------------------------------- */
+.empty { text-align: center; padding: 2.75rem 1.25rem; color: var(--muted); }
+.empty-icon { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 0.75rem; border-radius: 50%; background: var(--blue-50); color: var(--blue-400); }
+.empty h3 { margin-bottom: 0.3rem; }
+
+/* --- Alerts & flash ------------------------------------------------------- */
+.alert { display: flex; gap: 0.7rem; padding: 0.85rem 1rem; border-radius: var(--radius-sm); border: 1px solid; font-size: 0.88rem; margin-bottom: 0.7rem; }
+.alert-icon { flex: 0 0 auto; margin-top: 0.1rem; }
+.alert-success { background: var(--success-bg); border-color: #bfe3cf; color: #145c3c; }
+.alert-info { background: var(--info-bg); border-color: #c3d8ed; color: #164569; }
+.alert-warning { background: var(--warning-bg); border-color: #f0d9a5; color: #7c4f05; }
+.alert-danger { background: var(--danger-bg); border-color: #f0c3c3; color: #8c1f1f; }
+.flash-wrap { position: fixed; top: 1rem; right: 1rem; z-index: 1200; width: min(360px, calc(100vw - 2rem)); }
+.flash { box-shadow: var(--shadow); animation: slide-in 0.25s ease; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+
+/* --- Public site header --------------------------------------------------- */
+.site-header { background: var(--navy-900); color: #fff; position: sticky; top: 0; z-index: 900; box-shadow: var(--shadow); }
+.site-header .container { display: flex; align-items: center; gap: 1.5rem; min-height: 66px; }
+.brand { display: inline-flex; align-items: center; gap: 0.55rem; color: #fff; font-weight: 600; font-size: 1.1rem; }
+.brand:hover { color: #fff; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--blue-500), var(--navy-700)); color: #fff; }
+.site-nav { display: flex; gap: 0.35rem; margin-left: auto; align-items: center; }
+.site-nav a { color: var(--blue-200); padding: 0.45rem 0.7rem; border-radius: var(--radius-sm); font-size: 0.9rem; }
+.site-nav a:hover, .site-nav a.active { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.site-nav .btn { color: #fff; }
+.site-footer { background: var(--navy-950); color: var(--blue-300); margin-top: 3rem; padding: 2.25rem 0 1.25rem; font-size: 0.85rem; }
+.site-footer a { color: var(--blue-200); }
+.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1.5rem; }
+.footer-grid h4 { color: #fff; font-size: 0.9rem; }
+.footer-bottom { border-top: 1px solid rgba(255, 255, 255, 0.12); margin-top: 1.5rem; padding-top: 1rem; color: var(--faint); font-size: 0.78rem; }
+
+/* --- Hero ----------------------------------------------------------------- */
+.hero { background: linear-gradient(150deg, var(--navy-900) 0%, var(--navy-700) 58%, var(--blue-500) 130%); color: #fff; padding: 3.25rem 0 3rem; }
+.hero h1 { color: #fff; font-size: 2.15rem; max-width: 22ch; }
+.hero p { color: var(--blue-100); max-width: 60ch; font-size: 1rem; }
+.hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 2rem; align-items: center; }
+.hero-search { background: #fff; border-radius: var(--radius-lg); padding: 1.15rem; box-shadow: var(--shadow-lg); color: var(--text); }
+.hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.75rem; max-width: 560px; }
+.hero-stat-value { font-size: 1.6rem; font-weight: 600; color: #fff; }
+.hero-stat-label { font-size: 0.8rem; color: var(--blue-200); }
+.section { padding: 2.5rem 0; }
+.section-head { text-align: center; max-width: 640px; margin: 0 auto 1.75rem; }
+.section-head p { color: var(--muted); }
+.feature { padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); height: 100%; }
+.feature-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-sm); background: var(--blue-50); color: var(--navy-600); margin-bottom: 0.75rem; }
+
+/* --- Dashboard shell ------------------------------------------------------ */
+.app-shell { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; }
+.sidebar { background: var(--navy-900); color: var(--blue-200); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.sidebar-brand { display: flex; align-items: center; gap: 0.6rem; padding: 1.1rem 1.15rem; color: #fff; font-weight: 600; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.sidebar-role { padding: 0.75rem 1.15rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--blue-300); }
+.sidebar-nav { padding: 0.5rem 0.65rem 1.25rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.nav-link { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); color: var(--blue-200); font-size: 0.88rem; }
+.nav-link:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.nav-link.active { background: var(--navy-600); color: #fff; font-weight: 500; }
+.nav-link .icon { color: var(--blue-300); }
+.nav-link.active .icon, .nav-link:hover .icon { color: #fff; }
+.nav-group-label { padding: 0.85rem 0.75rem 0.3rem; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--blue-300); opacity: 0.8; }
+.nav-badge { margin-left: auto; background: var(--blue-500); color: #fff; border-radius: 999px; padding: 0 0.4rem; font-size: 0.68rem; font-weight: 600; }
+
+.main-area { display: flex; flex-direction: column; min-width: 0; }
+.topbar { height: var(--topbar-h); background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 1rem; padding: 0 1.25rem; position: sticky; top: 0; z-index: 800; }
+.topbar-title { font-weight: 600; color: var(--ink); }
+.topbar-search { flex: 1 1 auto; max-width: 420px; }
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; }
+.icon-btn { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #fff; color: var(--navy-700); cursor: pointer; }
+.icon-btn:hover { background: var(--blue-50); }
+.icon-btn .dot-badge { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); border: 2px solid #fff; }
+.user-menu { display: flex; align-items: center; gap: 0.55rem; padding: 0.3rem 0.55rem 0.3rem 0.3rem; border-radius: 999px; border: 1px solid var(--border); background: #fff; }
+.user-menu:hover { background: var(--blue-50); }
+.user-meta { line-height: 1.15; }
+.user-name { font-size: 0.84rem; font-weight: 600; color: var(--ink); }
+.user-role { font-size: 0.7rem; color: var(--muted); }
+.content { padding: 1.5rem 1.25rem 3rem; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.page-head h1 { margin: 0; }
+.page-head .sub { color: var(--muted); font-size: 0.88rem; margin: 0.15rem 0 0; }
+.breadcrumb { display: flex; gap: 0.4rem; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.4rem; }
+.breadcrumb a { color: var(--muted); }
+.breadcrumb a:hover { color: var(--navy-700); }
+.sidebar-toggle { display: none; }
+
+/* --- Misc components ------------------------------------------------------ */
+.notice { padding: 0.8rem 1rem; border-radius: var(--radius-sm); background: var(--blue-50); border: 1px solid var(--blue-100); color: var(--navy-700); font-size: 0.85rem; }
+.notice-warn { background: var(--warning-bg); border-color: #f0d9a5; color: #7c4f05; }
+.list-plain { list-style: none; margin: 0; padding: 0; }
+.list-rows > li { display: flex; gap: 0.75rem; padding: 0.8rem 0; border-bottom: 1px solid var(--border); }
+.list-rows > li:last-child { border-bottom: none; }
+.timeline { position: relative; margin: 0; padding: 0 0 0 1.4rem; list-style: none; }
+.timeline::before { content: ""; position: absolute; left: 6px; top: 4px; bottom: 4px; width: 2px; background: var(--border-strong); }
+.timeline > li { position: relative; padding-bottom: 1rem; }
+.timeline > li::before { content: ""; position: absolute; left: -1.4rem; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--blue-400); }
+.timeline > li.done::before { background: var(--success); border-color: var(--success); }
+.timeline > li.current::before { border-color: var(--navy-600); box-shadow: var(--ring); }
+.stepper { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.step { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.75rem; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.82rem; color: var(--muted); }
+.step.done { background: var(--success-bg); border-color: #bfe3cf; color: var(--success); }
+.step.current { background: var(--info-bg); border-color: #c3d8ed; color: var(--info); font-weight: 600; }
+.step-num { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: currentColor; color: #fff; font-size: 0.7rem; font-weight: 600; }
+
+.rating { display: inline-flex; gap: 2px; color: var(--warning); }
+.rating .icon { width: 15px; height: 15px; }
+.rating-empty { color: var(--border-strong); }
+.stars-input { display: inline-flex; gap: 2px; }
+.stars-input button { background: none; border: none; padding: 2px; cursor: pointer; color: var(--border-strong); }
+.stars-input button.on { color: var(--warning); }
+
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calendar .cal-head { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: center; padding: 0.3rem 0; }
+.calendar .cal-cell { min-height: 84px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.3rem; font-size: 0.78rem; background: #fff; }
+.calendar .cal-cell.blank { background: var(--surface-alt); border-style: dashed; }
+.calendar .cal-day { font-weight: 600; color: var(--muted); font-size: 0.74rem; }
+.calendar .cal-cell.today { border-color: var(--navy-600); box-shadow: var(--ring); }
+.cal-event { display: block; margin-top: 0.2rem; padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-event-due { background: var(--info-bg); color: var(--info); }
+.cal-event-overdue { background: var(--danger-bg); color: var(--danger); }
+.cal-event-paid { background: var(--success-bg); color: var(--success); }
+.cal-event-movein { background: var(--warning-bg); color: var(--warning); }
+
+.map-canvas { width: 100%; height: 340px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--blue-50); }
+.map-fallback { display: grid; place-items: center; height: 100%; text-align: center; color: var(--muted); padding: 1rem; }
+
+.pagination { display: flex; gap: 0.3rem; justify-content: center; margin-top: 1.25rem; flex-wrap: wrap; }
+.pagination a, .pagination span { min-width: 36px; text-align: center; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #fff; font-size: 0.85rem; color: var(--text); }
+.pagination a:hover { background: var(--blue-50); }
+.pagination .current { background: var(--navy-700); border-color: var(--navy-700); color: #fff; }
+.pagination .disabled { opacity: 0.5; }
+
+.modal-backdrop { position: fixed; inset: 0; background: rgba(11, 36, 64, 0.55); display: none; place-items: center; padding: 1rem; z-index: 1100; }
+.modal-backdrop.open { display: grid; }
+.modal { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow-lg); width: min(560px, 100%); max-height: 88vh; overflow: auto; }
+.modal-header { padding: 1rem 1.15rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.modal-body { padding: 1.15rem; }
+.modal-footer { padding: 0.9rem 1.15rem; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 0.6rem; }
+
+.dropdown { position: relative; }
+.dropdown-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 0.35rem; display: none; z-index: 1000; }
+.dropdown.open .dropdown-menu { display: block; }
+.dropdown-menu a, .dropdown-menu button { display: flex; align-items: center; gap: 0.55rem; width: 100%; padding: 0.5rem 0.6rem; border-radius: 6px; background: none; border: none; font: inherit; font-size: 0.85rem; color: var(--text); text-align: left; cursor: pointer; }
+.dropdown-menu a:hover, .dropdown-menu button:hover { background: var(--blue-50); color: var(--navy-700); }
+.dropdown-divider { height: 1px; background: var(--border); margin: 0.3rem 0; }
+
+.detail-list { display: grid; gap: 0.65rem; }
+.detail-item { display: grid; grid-template-columns: 190px 1fr; gap: 0.75rem; padding-bottom: 0.6rem; border-bottom: 1px dashed var(--border); }
+.detail-item:last-child { border-bottom: none; }
+.detail-label { color: var(--muted); font-size: 0.82rem; }
+.detail-value { color: var(--ink); font-size: 0.88rem; }
+
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
+.gallery img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.photo-main { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); }
+
+.sticky-aside { position: sticky; top: calc(var(--topbar-h) + 1rem); }
+.section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.6rem; }
+
+.compare-tray { position: fixed; left: 0; right: 0; bottom: 0; background: var(--navy-900); color: #fff; padding: 0.7rem 1rem; z-index: 950; display: none; align-items: center; gap: 1rem; box-shadow: 0 -6px 24px rgba(0,0,0,0.18); }
+.compare-tray.open { display: flex; }
+.compare-tray .tray-items { display: flex; gap: 0.5rem; flex-wrap: wrap; flex: 1 1 auto; }
+.compare-tray .tray-chip { display: inline-flex; align-items: center; gap: 0.4rem; background: rgba(255,255,255,0.12); padding: 0.3rem 0.6rem; border-radius: 999px; font-size: 0.8rem; }
+
+/* --- Responsive ----------------------------------------------------------- */
+@media (max-width: 1080px) {
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .footer-grid { grid-template-columns: 1fr 1fr; }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar {
+    position: fixed; z-index: 1000; width: var(--sidebar-w); transform: translateX(-100%);
+    transition: transform 0.22s ease; height: 100vh;
+  }
+  .sidebar.open { transform: none; box-shadow: var(--shadow-lg); }
+  .sidebar-toggle { display: grid; }
+  .detail-item { grid-template-columns: 1fr; gap: 0.15rem; }
+}
+@media (max-width: 720px) {
+  .grid-2, .grid-3, .grid-4, .grid-auto, .grid-auto-sm { grid-template-columns: 1fr; }
+  .footer-grid { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 1.7rem; }
+  .site-nav { gap: 0.1rem; }
+  .topbar-search { display: none; }
+  .page-head { align-items: flex-start; }
+  .compare-table th.rowhead { width: 130px; }
+}
+
+@media print {
+  .sidebar, .topbar, .site-header, .site-footer, .compare-tray, .btn { display: none !important; }
+  .app-shell { grid-template-columns: 1fr; }
+}
+
+</style>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2440'/%3E%3Cpath d='M8 16l8-6 8 6v8h-5v-5h-6v5H8z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <script>window.MINGLARENT = { csrfToken: "ImVkZGVhODYwOGMzMjhkZmIxMjQ0N2JkYzFiNjk2Y2E3NDkzNmU4NzYi.axJC3w.-WK1KKhOAvcpIxq4-YDGpOt_EeA", mapsKey: "", mapsEnabled: false };</script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script>
+/* MinglaRent front-end helpers.
+   Progressive enhancement only - every page works without JavaScript. */
+(function () {
+  "use strict";
+
+  var COMPARE_KEY = "minglarent:compare";
+
+  /* --- Icons ------------------------------------------------------------- */
+  function renderIcons() {
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
+      window.lucide.createIcons();
+    }
+  }
+
+  /* --- Flash messages ---------------------------------------------------- */
+  function initFlash() {
+    document.querySelectorAll("[data-flash]").forEach(function (el) {
+      var close = el.querySelector("[data-flash-close]");
+      if (close) {
+        close.addEventListener("click", function () { el.remove(); });
+      }
+      window.setTimeout(function () {
+        el.style.transition = "opacity .3s ease";
+        el.style.opacity = "0";
+        window.setTimeout(function () { el.remove(); }, 320);
+      }, 6500);
+    });
+  }
+
+  /* --- Sidebar ----------------------------------------------------------- */
+  function initSidebar() {
+    var toggle = document.querySelector("[data-sidebar-toggle]");
+    var sidebar = document.querySelector(".sidebar");
+    if (!toggle || !sidebar) return;
+    toggle.addEventListener("click", function () { sidebar.classList.toggle("open"); });
+    document.addEventListener("click", function (e) {
+      if (window.innerWidth > 960) return;
+      if (!sidebar.classList.contains("open")) return;
+      if (sidebar.contains(e.target) || toggle.contains(e.target)) return;
+      sidebar.classList.remove("open");
+    });
+  }
+
+  /* --- Dropdowns --------------------------------------------------------- */
+  function initDropdowns() {
+    document.querySelectorAll("[data-dropdown]").forEach(function (wrap) {
+      var trigger = wrap.querySelector("[data-dropdown-toggle]");
+      if (!trigger) return;
+      trigger.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        document.querySelectorAll(".dropdown.open").forEach(function (d) {
+          if (d !== wrap) d.classList.remove("open");
+        });
+        wrap.classList.toggle("open");
+      });
+    });
+    document.addEventListener("click", function () {
+      document.querySelectorAll(".dropdown.open").forEach(function (d) { d.classList.remove("open"); });
+    });
+  }
+
+  /* --- Modals ------------------------------------------------------------ */
+  function initModals() {
+    document.querySelectorAll("[data-modal-open]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        var target = document.getElementById(btn.getAttribute("data-modal-open"));
+        if (target) target.classList.add("open");
+      });
+    });
+    document.querySelectorAll(".modal-backdrop").forEach(function (backdrop) {
+      backdrop.addEventListener("click", function (e) {
+        if (e.target === backdrop) backdrop.classList.remove("open");
+      });
+      backdrop.querySelectorAll("[data-modal-close]").forEach(function (btn) {
+        btn.addEventListener("click", function () { backdrop.classList.remove("open"); });
+      });
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".modal-backdrop.open").forEach(function (b) { b.classList.remove("open"); });
+      }
+    });
+  }
+
+  /* --- Confirm forms ----------------------------------------------------- */
+  function initConfirms() {
+    document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+      form.addEventListener("submit", function (e) {
+        if (!window.confirm(form.getAttribute("data-confirm"))) e.preventDefault();
+      });
+    });
+    document.querySelectorAll("[data-confirm-click]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        if (!window.confirm(el.getAttribute("data-confirm-click"))) e.preventDefault();
+      });
+    });
+  }
+
+  /* --- Comparison tray --------------------------------------------------- */
+  function readCompare() {
+    try {
+      var raw = window.localStorage.getItem(COMPARE_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (err) {
+      return [];
+    }
+  }
+  function writeCompare(list) {
+    try { window.localStorage.setItem(COMPARE_KEY, JSON.stringify(list.slice(0, 3))); } catch (err) { /* ignore */ }
+  }
+  function renderCompareTray() {
+    var tray = document.querySelector("[data-compare-tray]");
+    if (!tray) return;
+    var list = readCompare();
+    var items = tray.querySelector("[data-tray-items]");
+    var count = tray.querySelector("[data-tray-count]");
+    if (count) count.textContent = list.length;
+    if (items) {
+      items.innerHTML = "";
+      list.forEach(function (item) {
+        var chip = document.createElement("span");
+        chip.className = "tray-chip";
+        chip.textContent = item.name || ("Property #" + item.id);
+        var rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "btn-ghost";
+        rm.style.color = "#fff";
+        rm.style.padding = "0";
+        rm.setAttribute("aria-label", "Remove from comparison");
+        rm.innerHTML = '<i data-lucide="x" class="icon icon-sm"></i>';
+        rm.addEventListener("click", function () {
+          writeCompare(readCompare().filter(function (x) { return String(x.id) !== String(item.id); }));
+          renderCompareTray();
+          syncCompareInputs();
+        });
+        chip.appendChild(rm);
+        items.appendChild(chip);
+      });
+    }
+    tray.classList.toggle("open", list.length > 0);
+    var go = tray.querySelector("[data-tray-go]");
+    if (go) {
+      if (list.length < 2) {
+        go.classList.add("disabled");
+        go.setAttribute("aria-disabled", "true");
+      } else {
+        go.classList.remove("disabled");
+        go.removeAttribute("aria-disabled");
+      }
+      go.setAttribute("href", (go.getAttribute("data-compare-url") || "/seeker/compare") +
+        "?ids=" + list.map(function (x) { return x.id; }).join(","));
+    }
+    renderIcons();
+  }
+  function syncCompareInputs() {
+    var list = readCompare();
+    document.querySelectorAll("[data-compare-check]").forEach(function (input) {
+      var id = String(input.getAttribute("data-compare-check"));
+      var on = list.some(function (x) { return String(x.id) === id; });
+      input.checked = on;
+      var label = input.closest(".compare-toggle");
+      if (label) {
+        label.querySelector("[data-compare-label]") &&
+          (label.querySelector("[data-compare-label]").textContent = on ? "In comparison" : "Compare");
+      }
+    });
+  }
+  function initCompare() {
+    document.querySelectorAll("[data-compare-check]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        var id = String(input.getAttribute("data-compare-check"));
+        var name = input.getAttribute("data-compare-name") || "";
+        var list = readCompare();
+        if (input.checked) {
+          if (list.length >= 3 && !list.some(function (x) { return String(x.id) === id; })) {
+            window.alert("You can compare up to 3 properties at a time.");
+            input.checked = false;
+            return;
+          }
+          if (!list.some(function (x) { return String(x.id) === id; })) list.push({ id: id, name: name });
+        } else {
+          list = list.filter(function (x) { return String(x.id) !== id; });
+        }
+        writeCompare(list);
+        renderCompareTray();
+      });
+    });
+    var tray = document.querySelector("[data-compare-tray]");
+    if (tray) {
+      var clear = tray.querySelector("[data-tray-clear]");
+      if (clear) clear.addEventListener("click", function () { writeCompare([]); renderCompareTray(); syncCompareInputs(); });
+    }
+    renderCompareTray();
+    syncCompareInputs();
+  }
+
+  /* --- Range output ------------------------------------------------------ */
+  function initRanges() {
+    document.querySelectorAll("input[type='range'][data-range-output]").forEach(function (input) {
+      var out = document.getElementById(input.getAttribute("data-range-output"));
+      var step = function () {
+        if (out) out.textContent = "PHP " + Number(input.value).toLocaleString();
+      };
+      input.addEventListener("input", step);
+      step();
+    });
+  }
+
+  /* --- Star rating input ------------------------------------------------- */
+  function initStars() {
+    document.querySelectorAll("[data-stars]").forEach(function (wrap) {
+      var hidden = wrap.querySelector("input[type='hidden']");
+      var buttons = Array.prototype.slice.call(wrap.querySelectorAll("button"));
+      function paint(value) {
+        buttons.forEach(function (b, i) { b.classList.toggle("on", i < value); });
+      }
+      if (hidden) paint(Number(hidden.value) || 0);
+      buttons.forEach(function (btn, index) {
+        btn.addEventListener("click", function () {
+          if (hidden) hidden.value = index + 1;
+          paint(index + 1);
+        });
+      });
+    });
+  }
+
+  /* --- Auto-submit filters ---------------------------------------------- */
+  function initAutoSubmit() {
+    document.querySelectorAll("[data-autosubmit]").forEach(function (el) {
+      el.addEventListener("change", function () {
+        if (el.form) el.form.submit();
+      });
+    });
+  }
+
+  /* --- Tabs (client-side panels) ---------------------------------------- */
+  function initTabs() {
+    document.querySelectorAll("[data-tabs]").forEach(function (group) {
+      var tabs = group.querySelectorAll("[data-tab]");
+      var panels = group.querySelectorAll("[data-tab-panel]");
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function (e) {
+          e.preventDefault();
+          var key = tab.getAttribute("data-tab");
+          tabs.forEach(function (t) { t.classList.toggle("active", t === tab); });
+          panels.forEach(function (p) { p.classList.toggle("hidden", p.getAttribute("data-tab-panel") !== key); });
+        });
+      });
+    });
+  }
+
+  /* --- Google Maps ------------------------------------------------------- */
+  function initMaps() {
+    if (!window.minglaMap || !window.google || !window.google.maps) return;
+    var el = document.getElementById(window.minglaMap.elementId);
+    if (!el) return;
+    var cfg = window.minglaMap;
+    var center = { lat: cfg.center[0], lng: cfg.center[1] };
+    var map = new window.google.maps.Map(el, { center: center, zoom: cfg.zoom || 14, mapTypeControl: false, streetViewControl: false });
+    if (cfg.marker) {
+      new window.google.maps.Marker({ position: { lat: cfg.marker[0], lng: cfg.marker[1] }, map: map, title: cfg.markerTitle || "" });
+    }
+    (cfg.markers || []).forEach(function (m) {
+      new window.google.maps.Marker({ position: { lat: m.lat, lng: m.lng }, map: map, title: m.title || "" });
+    });
+  }
+
+  function boot() {
+    renderIcons();
+    initFlash();
+    initSidebar();
+    initDropdowns();
+    initModals();
+    initConfirms();
+    initCompare();
+    initRanges();
+    initStars();
+    initAutoSubmit();
+    initTabs();
+    initMaps();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+
+  window.MinglaRent = { renderIcons: renderIcons, readCompare: readCompare };
+})();
+
+</script>
+  
+</head>
+<body class="public">
+  
+
+  
+
+  
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href="/">
+      <span class="brand-mark"><i data-lucide="home" class="icon" aria-hidden="true"></i></span>
+      <span>MinglaRent</span>
+    </a>
+    <button class="icon-btn sidebar-toggle" data-sidebar-toggle aria-label="Toggle navigation"
+            style="margin-left:auto;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fff">
+      <i data-lucide="menu" class="icon" aria-hidden="true"></i>
+    </button>
+    <nav class="site-nav">
+      <a href="/" class="active">Home</a>
+      <a href="/seeker/search" class="">Find a place</a>
+      <a href="/destinations" class="">Destinations</a>
+      <a href="/how-it-works" class="">How it works</a>
+      
+        <a href="/auth/login">Log in</a>
+        <a class="btn btn-light btn-sm" href="/auth/register">Sign up</a>
+      
+    </nav>
+  </div>
+</header>
+
+<main>
+  
+<section class="hero">
+  <div class="container">
+    <div class="hero-grid">
+      <div>
+        <span class="badge badge-navy"><i data-lucide="map-pin" class="icon icon-sm" aria-hidden="true"></i> Minglanilla, Cebu</span>
+        <h1 class="mt-2">Find affordable rentals near the places that matter to you.</h1>
+        <p>Search boarding houses, dormitories, bed spaces, apartments and houses for rent across the 19 barangays of Minglanilla. Every listing is scored by how well it matches your budget, destination, amenities and house rules &mdash; with a clear explanation, never a random number.</p>
+        <div class="hero-stats">
+          <div><div class="hero-stat-value">8</div><div class="hero-stat-label">Active listings</div></div>
+          <div><div class="hero-stat-value">42</div><div class="hero-stat-label">Rooms available</div></div>
+          <div><div class="hero-stat-value">18</div><div class="hero-stat-label">Nearby destinations</div></div>
+        </div>
+      </div>
+      <div class="hero-search">
+        <h3><i data-lucide="search" class="icon" aria-hidden="true"></i> Quick search</h3>
+        <form method="get" action="/seeker/search">
+          <div class="field">
+            <label class="label" for="quick-q">Keyword</label>
+            <input class="input" id="quick-q" name="q" placeholder="Boarding house, near Gaisano, Wi-Fi...">
+          </div>
+          <div class="grid grid-2">
+            <div class="field">
+              <label class="label" for="quick-barangay">Barangay</label>
+              <select class="select" id="quick-barangay" name="barangay">
+                <option value="">All barangays</option>
+                <option value="Cadulawan">Cadulawan</option><option value="Calajo-an">Calajo-an</option><option value="Camp 7">Camp 7</option><option value="Camp 8">Camp 8</option><option value="Cuanos">Cuanos</option><option value="Guindaruhan">Guindaruhan</option><option value="Linao">Linao</option><option value="Manduang">Manduang</option><option value="Pakigne">Pakigne</option><option value="Poblacion Ward I">Poblacion Ward I</option><option value="Poblacion Ward II">Poblacion Ward II</option><option value="Poblacion Ward III">Poblacion Ward III</option><option value="Poblacion Ward IV">Poblacion Ward IV</option><option value="Tubod">Tubod</option><option value="Tulay">Tulay</option><option value="Tunghaan">Tunghaan</option><option value="Tungkil">Tungkil</option><option value="Tungkop">Tungkop</option><option value="Vito">Vito</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="quick-type">Type</label>
+              <select class="select" id="quick-type" name="accommodation_type">
+                <option value="">All types</option>
+                <option value="boarding_house">Boarding House</option><option value="dormitory">Dormitory</option><option value="apartment">Apartment</option><option value="bed_space">Bed Space</option><option value="boarding_room">Boarding Room</option><option value="house_for_rent">House for Rent</option><option value="other">Other Affordable Rental</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="quick-max">Maximum monthly budget (PHP)</label>
+            <input class="input" id="quick-max" name="max_price" type="number" min="0" step="100" placeholder="e.g. 2500">
+          </div>
+          <button class="btn btn-block btn-lg" type="submit"><i data-lucide="search" class="icon" aria-hidden="true"></i> Search rentals</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding:1.1rem 0;border-bottom:1px solid var(--border);background:var(--surface)">
+  <div class="container">
+    <div class="grid grid-4" style="gap:.75rem">
+      <div class="row-center"><i data-lucide="shield-check" class="icon" aria-hidden="true"></i><span class="muted" style="font-size:.85rem">Role-based, server-enforced access</span></div>
+      <div class="row-center"><i data-lucide="target" class="icon" aria-hidden="true"></i><span class="muted" style="font-size:.85rem">Transparent 100-point matching</span></div>
+      <div class="row-center"><i data-lucide="map-pin" class="icon" aria-hidden="true"></i><span class="muted" style="font-size:.85rem">19 real Minglanilla barangays</span></div>
+      <div class="row-center"><i data-lucide="info" class="icon" aria-hidden="true"></i><span class="muted" style="font-size:.85rem">Clearly-labelled sample data</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <h2>How it works</h2>
+      <p>Three simple steps from searching to living in your new place.</p>
+    </div>
+    <div class="grid grid-3">
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">1</div>
+        <h4>Search and filter</h4>
+        <p class="muted">Filter by barangay, type, price, capacity and amenities, or search by a nearby destination such as your school or workplace.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">2</div>
+        <h4>Compare and reserve</h4>
+        <p class="muted">Read the transparent match score, compare shortlisted listings side by side, then send a reservation request for a specific room.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" style="font-weight:600;color:var(--navy-700)">3</div>
+        <h4>Move in and manage</h4>
+        <p class="muted">Once approved, your tenant living space opens automatically &mdash; track rent, pay online, read announcements and submit requests.</p>
+      </div>
+    </div>
+    <div class="text-center mt-3">
+      <a class="btn btn-outline" href="/how-it-works"><i data-lucide="route" class="icon icon-sm" aria-hidden="true"></i> See the full process and scoring</a>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background:var(--surface)">
+  <div class="container">
+    <div class="section-head">
+      <h2>Everything a renter and a landlord needs</h2>
+      <p>One connected platform for discovering affordable rentals and for running them day to day.</p>
+    </div>
+    <div class="grid grid-3">
+      <div class="feature">
+        <div class="feature-icon"><i data-lucide="target" class="icon-lg" aria-hidden="true"></i></div>
+        <h4>Suitability matching</h4>
+        <p class="muted">A transparent weighted score across budget, location, amenities, type, capacity, policies and length of stay. Each factor is explained.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon"><i data-lucide="route" class="icon-lg" aria-hidden="true"></i></div>
+        <h4>Destination-based discovery</h4>
+        <p class="muted">Look for a place near your school, workplace, mall or health facility and see estimated distance and travel time.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon"><i data-lucide="columns-3" class="icon-lg" aria-hidden="true"></i></div>
+        <h4>Side-by-side comparison</h4>
+        <p class="muted">Compare two to three shortlisted properties on price, room capacity, amenities, policies and match score.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon"><i data-lucide="bookmark-check" class="icon-lg" aria-hidden="true"></i></div>
+        <h4>Reservations that connect</h4>
+        <p class="muted">Send a reservation request, and once approved your tenant living space opens automatically.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon"><i data-lucide="house" class="icon-lg" aria-hidden="true"></i></div>
+        <h4>Connected living space</h4>
+        <p class="muted">Track rent, pay online, read announcements, submit maintenance requests and leave reviews from one dashboard.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon"><i data-lucide="shield-check" class="icon-lg" aria-hidden="true"></i></div>
+        <h4>Transparent and accountable</h4>
+        <p class="muted">Clear rental terms, real barangay locations, and role-based access enforced on the server for every action.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <h2>Browse rentals by destination</h2>
+      <p>Real schools, malls, health facilities and landmarks in Minglanilla. Search for a place near wherever you need to be.</p>
+    </div>
+    <div class="grid grid-4">
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=6">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_government.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Minglanilla Municipal Hall</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="landmark" class="icon icon-sm" aria-hidden="true"></i> Government office &middot; Poblacion Ward III</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=7">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_hospital.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Minglanilla Rural Health Unit I</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="stethoscope" class="icon icon-sm" aria-hidden="true"></i> Hospital / health facility &middot; Poblacion Ward IV</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=8">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_hospital.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Minglanilla Rural Health Unit II</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="stethoscope" class="icon icon-sm" aria-hidden="true"></i> Hospital / health facility &middot; Linao</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=4">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_landmark.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Anjo World Theme Park</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="trees" class="icon icon-sm" aria-hidden="true"></i> Landmark / recreational &middot; Calajo-an</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=18">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_landmark.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Camp 7 Reforestation Site</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="trees" class="icon icon-sm" aria-hidden="true"></i> Landmark / recreational &middot; Camp 7</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=17">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_landmark.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Immaculate Heart of Mary Parish Church</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="trees" class="icon icon-sm" aria-hidden="true"></i> Landmark / recreational &middot; Poblacion Ward II</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=5">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_mall.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Belmont One</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="shopping-bag" class="icon icon-sm" aria-hidden="true"></i> Shopping center / mall &middot; Calajo-an</div>
+        </div>
+      </a>
+      
+      <a class="card dest-card" href="/seeker/search?destination_id=1">
+        <div class="dest-thumb" style="background-image:url('app/static/assets/dest_mall.jpg')"></div>
+        <div style="padding:.9rem 1rem 1rem">
+          <div class="strong">Gaisano Grand Mall Minglanilla</div>
+          <div class="muted" style="font-size:.78rem"><i data-lucide="shopping-bag" class="icon icon-sm" aria-hidden="true"></i> Shopping center / mall &middot; Poblacion Ward II</div>
+        </div>
+      </a>
+      
+    </div>
+    <div class="text-center mt-2">
+      <a class="btn btn-outline" href="/destinations">All destinations <i data-lucide="arrow-right" class="icon icon-sm" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" style="max-width:840px">
+    <div class="section-head">
+      <h2>Frequently asked questions</h2>
+      <p>What this system is, and how it works.</p>
+    </div>
+    <div class="stack">
+      <details class="card">
+        <summary style="cursor:pointer;padding:1rem 1.15rem;font-weight:600;color:var(--ink)">Is this a real rental service?</summary>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <p class="muted mb-0">MinglaRent is an academic capstone system. The listings, accounts and transactions are clearly-labelled sample data used to demonstrate the platform's features.</p>
+        </div>
+      </details>
+      <details class="card">
+        <summary style="cursor:pointer;padding:1rem 1.15rem;font-weight:600;color:var(--ink)">How is the suitability score calculated?</summary>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <p class="muted mb-0">Every listing is scored out of 100 using a fixed weighted formula across seven factors: budget (25), location (20), amenities (20), accommodation type (12), capacity (10), house policies (8) and length of stay (5). Each listing page shows every factor, its weight and a plain-language explanation. Nothing is randomised.</p>
+        </div>
+      </details>
+      <details class="card">
+        <summary style="cursor:pointer;padding:1rem 1.15rem;font-weight:600;color:var(--ink)">Which areas do you cover?</summary>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <p class="muted mb-0">Only the municipality of Minglanilla, Cebu. Listings use real barangays and nearby landmarks such as schools, malls and health facilities for destination-based discovery.</p>
+        </div>
+      </details>
+      <details class="card">
+        <summary style="cursor:pointer;padding:1rem 1.15rem;font-weight:600;color:var(--ink)">I own a property. How do I list it?</summary>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <p class="muted mb-0">Create an owner account, then add your property, its room types and individual rooms from your dashboard. You can publish or unpublish listings, handle reservations and record payments, and invite staff with precise permissions.</p>
+        </div>
+      </details>
+      <details class="card">
+        <summary style="cursor:pointer;padding:1rem 1.15rem;font-weight:600;color:var(--ink)">How do I pay my rent online?</summary>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <p class="muted mb-0">Once a reservation is approved, your tenant living space opens automatically. From there you can view your billing statements and settle them online through the integrated PayMongo checkout, or the owner can record an offline payment.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background:var(--navy-900);color:#fff">
+  <div class="container row-between wrap">
+    <div>
+      <h2 style="color:#fff">Own or manage a rental property?</h2>
+      <p style="color:var(--blue-200);margin-bottom:0">List your units, handle reservations, record payments and coordinate staff &mdash; all from one dashboard.</p>
+    </div>
+    <div class="row">
+      <a class="btn btn-light btn-lg" href="/auth/register"><i data-lucide="building-2" class="icon" aria-hidden="true"></i> Register as owner</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="/" style="margin-bottom:.5rem">
+          <span class="brand-mark"><i data-lucide="home" class="icon" aria-hidden="true"></i></span><span>MinglaRent</span>
+        </a>
+        <p>Affordable residential rentals in Minglanilla, Cebu. A capstone project demonstrating an integrated accommodation search and rental management platform. All listings shown are clearly-labelled sample data.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <ul class="list-plain stack-sm">
+          <li><a href="/seeker/search">Search rentals</a></li>
+          <li><a href="/destinations">Browse destinations</a></li>
+          <li><a href="/how-it-works">How matching works</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Accounts</h4>
+        <ul class="list-plain stack-sm">
+          <li><a href="/auth/register">Sign up</a></li>
+          <li><a href="/auth/login">Log in</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 MinglaRent. For academic use. Municipality of Minglanilla, Cebu.</span>
+    </div>
+  </div>
+</footer>
+
+  
+</body>
+</html>

@@ -1,0 +1,251 @@
+"""WTForms definitions.
+
+Multi-select collections (amenities, destinations, barangays, policy flags)
+are read directly from ``request.form`` in the views so the markup stays
+explicit and accessible; the forms below cover scalar fields.
+"""
+from __future__ import annotations
+
+from flask_wtf import FlaskForm
+from wtforms import (
+    BooleanField,
+    DateField,
+    DecimalField,
+    HiddenField,
+    IntegerField,
+    PasswordField,
+    SelectField,
+    StringField,
+    TextAreaField,
+)
+from wtforms.validators import (
+    DataRequired,
+    Email,
+    EqualTo,
+    Length,
+    NumberRange,
+    Optional,
+    ValidationError,
+)
+
+from . import constants as C
+
+
+def _choices(values, labels=None):
+    if labels:
+        return [(v, labels.get(v, v)) for v in values]
+    return [(v, v.replace("_", " ").title()) for v in values]
+
+
+# ---------------------------------------------------------------------------
+# Authentication
+# ---------------------------------------------------------------------------
+class LoginForm(FlaskForm):
+    email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
+    password = PasswordField("Password", validators=[DataRequired(), Length(min=6, max=200)])
+    remember = BooleanField("Keep me signed in")
+
+
+class RegistrationForm(FlaskForm):
+    role = SelectField("I am registering as", choices=[
+        (C.ROLE_SEEKER, "A seeker / tenant looking for a place"),
+        (C.ROLE_OWNER, "A property owner listing affordable rentals"),
+    ], validators=[DataRequired()])
+
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
+
+    password = PasswordField("Password", validators=[DataRequired(), Length(min=8, max=200)])
+    confirm_password = PasswordField("Confirm password",
+                                     validators=[DataRequired(), EqualTo("password", message="Passwords must match.")])
+    accept_terms = BooleanField("I agree to the terms of use and privacy notice")
+
+    def validate_accept_terms(self, field):
+        if not field.data:
+            raise ValidationError("You must accept the terms to continue.")
+
+
+# ---------------------------------------------------------------------------
+# Seeker: search & preferences
+# ---------------------------------------------------------------------------
+class SearchForm(FlaskForm):
+    class Meta:
+        csrf = False  # GET search form
+
+    q = StringField("Keyword", validators=[Optional(), Length(max=120)])
+    barangay = SelectField("Barangay", choices=[("", "All barangays")] + [(b, b) for b in C.BARANGAYS],
+                           validators=[Optional()])
+    accommodation_type = SelectField("Type", choices=[("", "All types")] + list(C.ACCOMMODATION_TYPE_LABELS.items()),
+                                     validators=[Optional()])
+    min_price = DecimalField("Minimum budget", validators=[Optional(), NumberRange(min=0)], places=2)
+    max_price = DecimalField("Maximum budget", validators=[Optional(), NumberRange(min=0)], places=2)
+    room_capacity = IntegerField("Room capacity", validators=[Optional(), NumberRange(min=1, max=20)])
+    destination_id = SelectField("Near destination", coerce=int, choices=[(0, "Anywhere in Minglanilla")],
+                                 validators=[Optional()])
+    max_distance_km = DecimalField("Within distance (km)", validators=[Optional(), NumberRange(min=0.5, max=25)], places=1)
+
+
+class PreferenceForm(FlaskForm):
+    """The seeker's saved facility and policy preferences."""
+
+
+class ReservationForm(FlaskForm):
+    occupants = IntegerField("Number of occupants", validators=[DataRequired(), NumberRange(min=1, max=20)], default=1)
+    move_in_date = DateField("Target move-in date", validators=[DataRequired()])
+    stay_duration_months = SelectField("Length of stay", coerce=int,
+                                       choices=[(m, f"{m} month{'s' if m > 1 else ''}") for m in C.STAY_DURATION_OPTIONS],
+                                       validators=[DataRequired()])
+    contact_phone = StringField("Contact number", validators=[DataRequired(), Length(min=7, max=30)])
+    message = TextAreaField("Message to the owner (optional)", validators=[Optional(), Length(max=800)])
+
+
+class CancellationForm(FlaskForm):
+    reason = TextAreaField("Reason for cancelling", validators=[Optional(), Length(max=400)])
+
+
+class ReviewForm(FlaskForm):
+    rating = HiddenField("Overall rating", default="5")
+    cleanliness_rating = HiddenField("Cleanliness", default="5")
+    safety_rating = HiddenField("Safety and security", default="5")
+    value_rating = HiddenField("Value for money", default="5")
+    comment = TextAreaField("Your review", validators=[DataRequired(), Length(min=10, max=1200)])
+
+
+class MaintenanceForm(FlaskForm):
+    title = StringField("Concern title", validators=[DataRequired(), Length(max=160)])
+    category = SelectField("Category", choices=list(C.MAINTENANCE_CATEGORY_LABELS.items()), validators=[DataRequired()])
+    priority = SelectField("Priority", choices=list(C.PRIORITY_LABELS.items()), validators=[DataRequired()],
+                           default=C.PRIORITY_MEDIUM)
+    description = TextAreaField("Describe the concern", validators=[DataRequired(), Length(min=10, max=1500)])
+
+
+class ProfileForm(FlaskForm):
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
+    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80)])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    phone = StringField("Mobile number", validators=[DataRequired(), Length(min=7, max=30)])
+    gender = SelectField("Gender", choices=[("", "Prefer not to say"), ("Male", "Male"), ("Female", "Female")],
+                         validators=[Optional()])
+    birthdate = DateField("Date of birth", validators=[Optional()])
+    barangay = SelectField("Barangay", choices=[("", "Select barangay")] + [(b, b) for b in C.BARANGAYS],
+                           validators=[Optional()])
+    address_line = StringField("Street / address", validators=[Optional(), Length(max=190)])
+
+
+class PasswordChangeForm(FlaskForm):
+    current_password = PasswordField("Current password", validators=[DataRequired(), Length(min=6, max=200)])
+    new_password = PasswordField("New password", validators=[DataRequired(), Length(min=8, max=200)])
+    confirm_password = PasswordField("Confirm new password",
+                                     validators=[DataRequired(), EqualTo("new_password", message="Passwords must match.")])
+
+
+# ---------------------------------------------------------------------------
+# Owner
+# ---------------------------------------------------------------------------
+class PropertyForm(FlaskForm):
+    name = StringField("Property name", validators=[DataRequired(), Length(max=160)])
+    accommodation_type = SelectField("Accommodation type", choices=list(C.ACCOMMODATION_TYPE_LABELS.items()),
+                                     validators=[DataRequired()])
+    room_number = StringField("Room number", validators=[Optional(), Length(max=30)])
+    floor = StringField("Floor", validators=[Optional(), Length(max=30)])
+    capacity = IntegerField("Room capacity (occupants)", validators=[Optional(), NumberRange(min=1, max=30)], default=1)
+    description = TextAreaField("Description", validators=[Optional(), Length(max=3000)])
+    address_line = StringField("Street / address", validators=[Optional(), Length(max=190)])
+    barangay = SelectField("Barangay", choices=[(b, b) for b in C.BARANGAYS], validators=[DataRequired()])
+    # Coordinates are set by clicking the map picker, not typed by hand.
+    latitude = HiddenField("Latitude")
+    longitude = HiddenField("Longitude")
+    monthly_price = DecimalField("Monthly price", validators=[Optional(), NumberRange(min=0)], places=2)
+    is_active = BooleanField("Published (visible to seekers)", default=True)
+
+
+class RoomTypeForm(FlaskForm):
+    name = StringField("Room type name", validators=[DataRequired(), Length(max=80)])
+    capacity = IntegerField("Capacity (occupants)", validators=[DataRequired(), NumberRange(min=1, max=20)], default=1)
+    monthly_price = DecimalField("Monthly price", validators=[DataRequired(), NumberRange(min=0)], places=2)
+    description = StringField("Short description", validators=[Optional(), Length(max=255)])
+
+
+class RoomForm(FlaskForm):
+    room_number = StringField("Room number / label", validators=[DataRequired(), Length(max=30)])
+    floor = StringField("Floor", validators=[Optional(), Length(max=30)])
+    capacity = IntegerField("Capacity (occupants)", validators=[DataRequired(), NumberRange(min=1, max=30)], default=1)
+    monthly_price = DecimalField("Monthly price", validators=[DataRequired(), NumberRange(min=0)], places=2)
+    status = SelectField("Status", choices=list(C.ROOM_STATUS_LABELS.items()), validators=[DataRequired()],
+                         default=C.ROOM_STATUS_AVAILABLE)
+    description = StringField("Notes", validators=[Optional(), Length(max=255)])
+
+
+class AnnouncementForm(FlaskForm):
+    scope = SelectField("Post to", choices=[], coerce=int, validators=[DataRequired()])
+    title = StringField("Title", validators=[DataRequired(), Length(max=180)])
+    category = SelectField("Category", choices=list(C.ANNOUNCEMENT_CATEGORY_LABELS.items()),
+                           validators=[DataRequired()], default="general")
+    body = TextAreaField("Announcement", validators=[DataRequired(), Length(min=10, max=4000)])
+    publish = BooleanField("Publish immediately", default=True)
+
+
+class TaskForm(FlaskForm):
+    property_id = SelectField("Property", coerce=int, choices=[], validators=[DataRequired()])
+    assigned_to_id = SelectField("Assign to staff", coerce=int, choices=[(0, "Unassigned")], validators=[Optional()])
+    title = StringField("Task title", validators=[DataRequired(), Length(max=180)])
+    description = TextAreaField("Details", validators=[Optional(), Length(max=1500)])
+    due_date = DateField("Due date", validators=[Optional()])
+    priority = SelectField("Priority", choices=list(C.PRIORITY_LABELS.items()), validators=[DataRequired()],
+                           default=C.PRIORITY_MEDIUM)
+
+
+class StaffAccountForm(FlaskForm):
+    """Owner creates/updates a staff account and their permissions."""
+
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
+    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80)])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
+    phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30)])
+    password = PasswordField("Temporary password", validators=[Optional(), Length(min=8, max=200)])
+
+
+class PaymentRecordForm(FlaskForm):
+    """Record an offline payment and/or generate a billing statement."""
+
+    amount = DecimalField("Amount", validators=[DataRequired(), NumberRange(min=1)], places=2)
+    provider = SelectField("Method", choices=list(C.TRANSACTION_PROVIDER_LABELS.items()),
+                           validators=[DataRequired()], default=C.PROVIDER_CASH)
+    reference_no = StringField("Reference number", validators=[Optional(), Length(max=80)])
+    paid_at = DateField("Date paid", validators=[Optional()])
+    notes = TextAreaField("Notes", validators=[Optional(), Length(max=600)])
+
+
+class BillingForm(FlaskForm):
+    period_label = StringField("Billing period label", validators=[DataRequired(), Length(max=40)])
+    due_date = DateField("Due date", validators=[DataRequired()])
+    amount_due = DecimalField("Amount due", validators=[DataRequired(), NumberRange(min=1)], places=2)
+
+
+# ---------------------------------------------------------------------------
+# Admin
+# ---------------------------------------------------------------------------
+class AccountForm(FlaskForm):
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
+    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80)])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
+    phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30)])
+    role = SelectField("Role", choices=list(C.ROLE_LABELS.items()), validators=[DataRequired()])
+    status = SelectField("Status", choices=list(C.USER_STATUS_LABELS.items()), validators=[DataRequired()],
+                         default=C.USER_STATUS_ACTIVE)
+    barangay = SelectField("Barangay", choices=[("", "Not set")] + [(b, b) for b in C.BARANGAYS],
+                           validators=[Optional()])
+    password = PasswordField("Set / reset password", validators=[Optional(), Length(min=8, max=200)])
+
+
+class AccountStatusForm(FlaskForm):
+    status = SelectField("New status", choices=list(C.USER_STATUS_LABELS.items()), validators=[DataRequired()])
+    reason = TextAreaField("Reason / note", validators=[Optional(), Length(max=400)])
+
+
+class ReportResolutionForm(FlaskForm):
+    status = SelectField("Resolution", choices=list(C.REPORT_STATUS_LABELS.items()), validators=[DataRequired()])
+    resolution_note = TextAreaField("Resolution note", validators=[Optional(), Length(max=800)])

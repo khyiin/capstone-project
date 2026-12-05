@@ -1,0 +1,73 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}My Properties - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}My Properties{% endblock %}
+{% block page_title %}My Properties{% endblock %}
+{% block page_sub %}<p class="sub">Every room and bed space across your listings, showing what is occupied and what is still available.</p>{% endblock %}
+{% block page_actions %}
+  {% if properties %}
+  <a class="btn" href="{{ url_for('owner.room_form', property_id=properties[0].id) }}">{{ icon('plus', 'icon icon-sm') }} Add room</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.rooms') }}">
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="status">Status</label>
+    <select class="select" id="status" name="status" data-autosubmit>
+      <option value="">All</option>
+      {% for value in C.ROOM_STATUSES %}
+      <option value="{{ value }}" {{ 'selected' if status == value }}>{{ C.ROOM_STATUS_LABELS[value] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if rooms %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Room</th><th>Listing</th><th>Type</th><th>Floor</th><th class="num">Capacity</th><th class="num">Price</th><th class="num">Open slots</th><th>Status</th><th class="text-right">Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for room in rooms %}
+        <tr>
+          <td class="strong">{{ room.display_name }}</td>
+          <td><a href="{{ url_for('owner.property_detail', property_id=room.property_id) }}">{{ room.listing.name }}</a></td>
+          <td>{{ room.room_type.name if room.room_type else 'Custom' }}</td>
+          <td>{{ room.floor or '-' }}</td>
+          <td class="num">{{ room.capacity }}</td>
+          <td class="num">{{ room.monthly_price | peso }}</td>
+          <td class="num">{{ room.open_slots }} / {{ room.capacity }}</td>
+          <td>{{ badge(room.status_label, room.status_tone) }}</td>
+          <td class="text-right nowrap">
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.room_edit', room_id=room.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit</a>
+            <form method="post" action="{{ url_for('owner.room_delete', room_id=room.id) }}" data-confirm="Remove {{ room.display_name }}?" style="display:inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash-2', 'icon icon-sm') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No rooms found', 'Add rooms to a listing or adjust your filters.', 'door-open') }}
+{% if properties %}
+<div class="row mt-2"><a class="btn" href="{{ url_for('owner.room_form', property_id=properties[0].id) }}">{{ icon('plus', 'icon icon-sm') }} Add a room</a></div>
+{% endif %}
+{% endif %}
+{% endblock %}

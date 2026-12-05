@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+{% block title %}Not found - {{ APP_NAME }}{% endblock %}
+{% block body %}
+<div class="container" style="padding:4rem 20px;text-align:center">
+  <div class="empty-icon" style="width:72px;height:72px;margin:0 auto 1rem">{{ icon('search-x', 'icon-xl') }}</div>
+  <h1>404 - Page not found</h1>
+  <p class="muted">The page or record you are looking for may have been moved, removed, or never existed.</p>
+  <div class="row-center" style="justify-content:center;gap:.6rem;margin-top:1rem">
+    <a class="btn btn-outline" href="{{ url_for('main.index') }}">{{ icon('home', 'icon icon-sm') }} Home</a>
+    <a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Search rentals</a>
+  </div>
+</div>
+{% endblock %}

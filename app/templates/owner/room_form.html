@@ -1,0 +1,80 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, render_field %}
+{% set editing = room is not none %}
+{% block title %}{{ 'Edit room' if editing else 'Add room' }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}{{ 'Edit room' if editing else 'Add room' }}{% endblock %}
+{% block breadcrumb %}
+  <div class="breadcrumb">
+    <a href="{{ url_for('owner.properties') }}">Listings</a> <span>/</span>
+    <a href="{{ url_for('owner.property_detail', property_id=prop.id) }}">{{ prop.name }}</a> <span>/</span>
+    <span>{{ 'Edit room' if editing else 'Add room' }}</span>
+  </div>
+{% endblock %}
+{% block page_title %}{{ 'Edit ' ~ room.display_name if editing else 'Add a room' }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ prop.name }} &middot; {{ prop.location_label }}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.property_detail', property_id=prop.id) }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to listing</a>
+{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ url_for('owner.room_edit', room_id=room.id) if editing else url_for('owner.room_form', property_id=prop.id) }}">
+  {{ form.hidden_tag() }}
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('building-2', 'icon') }} Inherited property details</h3></div>
+    <div class="card-body">
+      <div class="detail-list">
+        <div class="detail-item"><div class="detail-label">Property</div><div class="detail-value">{{ prop.name }}</div></div>
+        <div class="detail-item"><div class="detail-label">Accommodation type</div><div class="detail-value">{{ prop.type_label }}</div></div>
+        <div class="detail-item"><div class="detail-label">Location</div><div class="detail-value">{{ prop.address_line or prop.location_label }}{% if prop.address_line %}, {{ prop.location_label }}{% endif %}</div></div>
+      </div>
+      <div class="grid grid-2 mt-2">
+        <div>
+          <div class="section-title">Shared amenities</div>
+          {% if prop.amenities %}
+          <div class="chip-list">{% for amenity in prop.amenities %}<span class="chip chip-sm">{{ amenity.name }}</span>{% endfor %}</div>
+          {% else %}<p class="muted mb-0">No shared amenities listed.</p>{% endif %}
+        </div>
+        <div>
+          <div class="section-title">Shared rules and policy</div>
+          {% if prop.policy_summary %}
+          <div class="chip-list">{% for policy in prop.policy_summary %}<span class="chip chip-sm">{{ policy }}</span>{% endfor %}</div>
+          {% else %}<p class="muted mb-0">No specific rules listed.</p>{% endif %}
+        </div>
+      </div>
+      {% if prop.coords() %}
+      <a class="btn btn-outline btn-sm mt-2" target="_blank" rel="noopener"
+         href="https://www.openstreetmap.org/?mlat={{ prop.latitude }}&amp;mlon={{ prop.longitude }}#map=17/{{ prop.latitude }}/{{ prop.longitude }}">
+        {{ icon('map-pin', 'icon icon-sm') }} View inherited map location
+      </a>
+      {% endif %}
+      <p class="help mb-0 mt-2">These details come from this property container and are shared by all its rooms.</p>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('door-open', 'icon') }} Room details</h3></div>
+    <div class="card-body">
+      {{ render_field(form.room_number, placeholder='e.g. 201 or Bed A') }}
+      <div class="grid grid-3">
+        {{ render_field(form.floor, placeholder='e.g. 2nd floor') }}
+        {{ render_field(form.capacity) }}
+        {{ render_field(form.monthly_price, placeholder='2000') }}
+      </div>
+      {{ render_field(form.status) }}
+      {{ render_field(form.description, placeholder='Notes visible to you and your staff') }}
+    </div>
+  </div>
+
+  <div class="row-between wrap">
+    <a class="btn btn-ghost" href="{{ url_for('owner.property_detail', property_id=prop.id) }}">Cancel</a>
+    <div class="row-center">
+      {% if editing %}
+      <button class="btn btn-danger" type="submit" formaction="{{ url_for('owner.room_delete', room_id=room.id) }}" formnovalidate
+              onclick="return confirm('Remove this room?')">{{ icon('trash-2', 'icon icon-sm') }} Delete</button>
+      {% endif %}
+      <button class="btn" type="submit">{{ icon('save', 'icon icon-sm') }} {{ 'Save changes' if editing else 'Add room' }}</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

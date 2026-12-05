@@ -1,0 +1,21 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import icon %}
+{% set agreement = current_user.agreements.filter_by(status=C.AGREEMENT_ACTIVE).first() %}
+
+{% block account_nav %}
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.search' }}" href="{{ url_for('seeker.search') }}">{{ icon('search') }} Discover rentals</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.favorites' }}" href="{{ url_for('seeker.favorites') }}">{{ icon('heart') }} Favorites</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.preferences' }}" href="{{ url_for('seeker.preferences') }}">{{ icon('sliders-horizontal') }} Default preference</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['seeker.reservations', 'seeker.reservation_detail'] }}" href="{{ url_for('seeker.reservations') }}">{{ icon('bookmark-check') }} My reservations</a>
+
+  {% if agreement %}
+  <div class="nav-group-label">My rental home</div>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.rental_home' }}" href="{{ url_for('seeker.rental_home') }}">{{ icon('house') }} Rental overview</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.calendar' }}" href="{{ url_for('seeker.calendar') }}">{{ icon('calendar-days') }} Schedule &amp; rent</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.payments' }}" href="{{ url_for('seeker.payments') }}">{{ icon('receipt') }} Payments</a>
+  {% endif %}
+
+  <div class="nav-group-label">Account</div>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.notifications' }}" href="{{ url_for('seeker.notifications') }}">{{ icon('bell') }} Notifications{% if unread_notifications %}<span class="nav-badge">{{ unread_notifications }}</span>{% endif %}</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'seeker.profile' }}" href="{{ url_for('seeker.profile') }}">{{ icon('user') }} My profile</a>
+{% endblock %}

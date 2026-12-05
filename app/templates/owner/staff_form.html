@@ -1,0 +1,70 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, render_field %}
+{% set editing = member is not none %}
+{% block title %}{{ 'Edit staff' if editing else 'New staff' }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}{{ 'Edit staff account' if editing else 'New staff account' }}{% endblock %}
+{% block page_title %}{{ 'Edit staff account' if editing else 'Create a staff account' }}{% endblock %}
+{% block page_sub %}<p class="sub">Staff help you manage reservations, rooms, tenants and payments for your listings.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.staff') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to staff</a>
+{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ url_for('owner.staff_edit', staff_id=member.id) if editing else url_for('owner.staff_form') }}">
+  {{ form.hidden_tag() }}
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('user', 'icon') }} Account details</h3></div>
+    <div class="card-body">
+      <div class="grid grid-3">
+        {{ render_field(form.first_name) }}
+        {{ render_field(form.middle_name, placeholder='Optional') }}
+        {{ render_field(form.last_name) }}
+      </div>
+      <div class="grid grid-2">
+        {{ render_field(form.email) }}
+        {{ render_field(form.phone, placeholder='e.g. 0917 000 0000') }}
+      </div>
+      {{ render_field(form.password, placeholder='Leave blank to keep the current password' if editing else 'Set a temporary password') }}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('shield-check', 'icon') }} Permissions</h3></div>
+    <div class="card-body">
+      <div class="checkbox-grid">
+        {% for key, label in capability_flags %}
+        <label class="checkbox-row">
+          <input type="checkbox" name="{{ key }}" {{ 'checked' if (permission and permission.allows(key)) or (not permission and key in ['can_view_reservations', 'can_manage_rooms', 'can_manage_tenants']) }}>
+          <span>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('building-2', 'icon') }} Assigned listings</h3></div>
+    <div class="card-body">
+      {% if properties %}
+      <div class="checkbox-grid">
+        {% for prop in properties %}
+        <label class="checkbox-row">
+          <input type="checkbox" name="properties" value="{{ prop.id }}" {{ 'checked' if prop.id in assignments }}>
+          <span>{{ prop.name }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="help">Staff only see the listings assigned here, subject to the permissions above.</div>
+      {% else %}
+      <div class="notice notice-warn mb-0">{{ icon('alert-triangle') }} You have no listings yet, so there is nothing to assign.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row-between wrap">
+    <a class="btn btn-ghost" href="{{ url_for('owner.staff') }}">Cancel</a>
+    <button class="btn" type="submit">{{ icon('save', 'icon icon-sm') }} {{ 'Save changes' if editing else 'Create staff account' }}</button>
+  </div>
+</form>
+{% endblock %}

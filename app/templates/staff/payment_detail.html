@@ -1,0 +1,93 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail, render_field %}
+{% block title %}Billing {{ payment.period_label or payment.billing_period }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Billing record{% endblock %}
+{% block breadcrumb %}
+  <div class="breadcrumb"><a href="{{ url_for('staff.payments') }}">Payments</a> <span>/</span> <span>{{ payment.period_label or payment.billing_period }}</span></div>
+{% endblock %}
+{% block page_title %}{{ payment.period_label or payment.billing_period }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ payment.tenant.full_name }} &middot; {{ payment.listing.name }}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('staff.payments') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ payment.amount_due | peso_short }}</div><div class="stat-label">Amount due</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('wallet') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ payment.amount_paid | peso_short }}</div><div class="stat-label">Amount paid</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ payment.balance | peso_short }}</div><div class="stat-label">Balance</div></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="stack">
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('info', 'icon') }} Billing details</h3>
+        {{ badge(payment.status_label, payment.status_tone) }}
+      </div>
+      <div class="card-body">
+        <div class="detail-list">
+          {{ detail('Tenant', payment.tenant.full_name) }}
+          {{ detail('Listing', payment.listing.name) }}
+          {{ detail('Billing period', payment.billing_period) }}
+          {{ detail('Due date', payment.due_date | human_date) }}
+          {{ detail('Amount due', payment.amount_due | peso) }}
+          {{ detail('Amount paid', payment.amount_paid | peso) }}
+          {{ detail('Balance', payment.balance | peso) }}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('history', 'icon') }} Payment transactions</h3>
+        <span class="badge badge-outline">{{ payment.transactions | length }}</span>
+      </div>
+      {% if payment.transactions %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Reference</th><th>Method</th><th>Date paid</th><th class="num">Amount</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for tx in payment.transactions %}
+            <tr>
+              <td class="mono">{{ tx.reference_no }}</td>
+              <td>{{ tx.provider_label }}</td>
+              <td>{{ tx.paid_at | human_date if tx.paid_at else '-' }}</td>
+              <td class="num">{{ tx.amount | peso }}</td>
+              <td>{{ badge(tx.status_label, tx.status_tone) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      {{ empty_state('No payments recorded', 'Amounts you record will be listed here.', 'wallet') }}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('wallet', 'icon') }} Record an offline payment</h3></div>
+    <form class="card-body" method="post" action="{{ url_for('staff.payment_detail', payment_id=payment.id) }}">
+      {{ form.hidden_tag() }}
+      {{ render_field(form.amount, placeholder=payment.balance) }}
+      <div class="grid grid-2">
+        {{ render_field(form.provider) }}
+        {{ render_field(form.paid_at) }}
+      </div>
+      {{ render_field(form.reference_no, placeholder='Official receipt number (optional)') }}
+      {{ render_field(form.notes, placeholder='Notes about this payment') }}
+      <button class="btn btn-block" type="submit">{{ icon('save', 'icon icon-sm') }} Record payment</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Staff &amp; permissions - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Staff &amp; permissions{% endblock %}
+{% block page_title %}Staff &amp; permissions{% endblock %}
+{% block page_sub %}<p class="sub">Create staff accounts, choose what each one can do and which listings they help manage.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn" href="{{ url_for('owner.staff_form') }}">{{ icon('user-plus', 'icon icon-sm') }} New staff account</a>
+{% endblock %}
+
+{% block content %}
+{% set caps = [
+  ('can_view_reservations', 'View reservations'),
+  ('can_approve_reservations', 'Approve reservations'),
+  ('can_manage_rooms', 'Manage rooms'),
+  ('can_manage_tenants', 'Manage tenants'),
+  ('can_record_payments', 'Record payments')
+] %}
+
+{% if rows %}
+<div class="grid grid-2">
+  {% for row in rows %}
+  <div class="card">
+    <div class="card-header">
+      <div class="row-center" style="gap:.6rem">
+        <span class="avatar">{{ row.staff.initials }}</span>
+        <div>
+          <h3 class="mb-0">{{ row.staff.full_name }}</h3>
+          <div class="muted" style="font-size:.78rem">{{ row.staff.email }}</div>
+        </div>
+      </div>
+      {{ badge(row.staff.status_label, row.staff.status_tone) }}
+    </div>
+    <div class="card-body">
+      <div class="muted mb-2" style="font-size:.82rem">{{ icon('phone', 'icon icon-sm') }} {{ row.staff.phone or 'No mobile number on file' }}</div>
+
+      <div class="section-title">Permissions</div>
+      {% if row.permission %}
+      <div class="chip-list mb-2">
+        {% for key, label in caps %}
+          {% if row.permission.allows(key) %}
+          <span class="chip">{{ icon('check', 'icon icon-sm') }} {{ label }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted mb-2">No permission profile has been set.</p>
+      {% endif %}
+
+      <div class="section-title">Assigned listings</div>
+      {% if row.assignments %}
+      <div class="chip-list">
+        {% for link in row.assignments %}<span class="chip">{{ link.listing.name }}</span>{% endfor %}
+      </div>
+      {% else %}
+      <p class="muted mb-0">No listings assigned.</p>
+      {% endif %}
+    </div>
+    <div class="card-footer row-between wrap">
+      <a class="btn btn-outline btn-sm" href="{{ url_for('owner.staff_edit', staff_id=row.staff.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit</a>
+      <form method="post" action="{{ url_for('owner.staff_delete', staff_id=row.staff.id) }}" data-confirm="Remove the staff account for {{ row.staff.full_name }}?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash-2', 'icon icon-sm') }} Remove</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+{{ empty_state('No staff accounts', 'Create staff accounts to delegate day-to-day operations for your listings.', 'user-cog') }}
+{% endif %}
+{% endblock %}

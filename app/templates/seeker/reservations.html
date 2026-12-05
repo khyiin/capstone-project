@@ -1,0 +1,51 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}My reservations - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}My reservations{% endblock %}
+{% block page_title %}My reservations{% endblock %}
+{% block page_sub %}<p class="sub">Track the status of every reservation request you have sent.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Find a place</a>
+{% endblock %}
+
+{% block content %}
+<div class="tabs mb-3">
+  <a class="tab {{ 'active' if not status }}" href="{{ url_for('seeker.reservations') }}">All ({{ counts.values() | sum }})</a>
+  {% for value in C.RESERVATION_STATUSES %}
+  <a class="tab {{ 'active' if status == value }}" href="{{ url_for('seeker.reservations', status=value) }}">{{ C.RESERVATION_STATUS_LABELS[value] }} ({{ counts[value] }})</a>
+  {% endfor %}
+</div>
+
+{% if reservations %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Reference</th><th>Property</th><th>Room</th><th>Occupants</th><th>Move-in</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for r in reservations %}
+        <tr>
+          <td class="mono">{{ r.reference_code }}</td>
+          <td>
+            <a class="strong" href="{{ url_for('seeker.property_detail', property_id=r.property_id, room_id=r.room.id if r.room else none) }}">{{ r.listing.name }}</a>
+            <div class="muted" style="font-size:.78rem">{{ r.listing.location_label }}</div>
+          </td>
+          <td>{{ r.room.display_name if r.room else (r.assigned_room.display_name if r.assigned_room else '-') }}</td>
+          <td>{{ r.occupants }}</td>
+          <td>{{ r.move_in_date | human_date }}</td>
+          <td>{{ badge(r.status_label, r.status_tone) }}</td>
+          <td class="text-right">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('seeker.reservation_detail', reservation_id=r.id) }}">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No reservations', 'When you request a room, it will appear here with its status.', 'bookmark') }}
+<div class="row mt-2"><a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Browse listings</a></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,70 @@
+"""Database models.
+
+Importing this package registers every table on the SQLAlchemy metadata.
+"""
+from .base import TimestampMixin, utcnow
+from .user import Report, StaffPermission, PropertyStaff, User
+from .property import (
+    Amenity,
+    Destination,
+    Property,
+    PropertyAmenity,
+    PropertyPhoto,
+    Room,
+    RoomType,
+)
+from .tenancy import (
+    Favorite,
+    RentalAgreement,
+    Reservation,
+    RoomOccupant,
+    TenantPreference,
+    TenantPreferredAmenity,
+    TenantPreferredBarangay,
+    TenantPreferredDestination,
+    TenantPreferredPolicy,
+)
+from .finance import Payment, PaymentTransaction
+from .operations import (
+    ActivityLog,
+    Announcement,
+    MaintenanceRequest,
+    MaintenanceUpdate,
+    Notification,
+    Review,
+    Task,
+)
+
+__all__ = [
+    "TimestampMixin",
+    "utcnow",
+    "User",
+    "StaffPermission",
+    "PropertyStaff",
+    "Report",
+    "Property",
+    "PropertyPhoto",
+    "Amenity",
+    "PropertyAmenity",
+    "RoomType",
+    "Room",
+    "Destination",
+    "TenantPreference",
+    "TenantPreferredAmenity",
+    "TenantPreferredDestination",
+    "TenantPreferredBarangay",
+    "TenantPreferredPolicy",
+    "Reservation",
+    "RentalAgreement",
+    "RoomOccupant",
+    "Favorite",
+    "Payment",
+    "PaymentTransaction",
+    "Announcement",
+    "MaintenanceRequest",
+    "MaintenanceUpdate",
+    "Task",
+    "Review",
+    "Notification",
+    "ActivityLog",
+]

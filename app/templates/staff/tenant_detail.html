@@ -1,0 +1,96 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
+{% block title %}{{ tenant.short_name }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Tenant record{% endblock %}
+{% block breadcrumb %}
+  <div class="breadcrumb"><a href="{{ url_for('staff.tenants') }}">Tenants</a> <span>/</span> <span>{{ tenant.short_name }}</span></div>
+{% endblock %}
+{% block page_title %}{{ tenant.full_name }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ tenant.email }}{% if tenant.phone %} &middot; {{ tenant.phone }}{% endif %}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('staff.tenants') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('file-text') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ agreements | length }}</div><div class="stat-label">Agreement(s)</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding | peso_short }}</div><div class="stat-label">Outstanding balance</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ payments | length }}</div><div class="stat-label">Billing records</div></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('user', 'icon') }} Contact details</h3></div>
+      <div class="card-body">
+        <div class="detail-list">
+          {{ detail('Full name', tenant.full_name) }}
+          {{ detail('Email', tenant.email) }}
+          {{ detail('Mobile', tenant.phone or '-') }}
+          {{ detail('Barangay', tenant.barangay or '-') }}
+          {{ detail('Account status', tenant.status_label) }}
+          {{ detail('Registered', tenant.created_at | human_date) }}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('file-text', 'icon') }} Agreements</h3>
+        <span class="badge badge-outline">{{ agreements | length }}</span>
+      </div>
+      {% if agreements %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for a in agreements %}
+        <li>
+          <span class="stat-icon">{{ icon('home') }}</span>
+          <div class="grow">
+            <span class="strong">{{ a.listing.name }} &middot; {{ a.room.display_name }}</span>
+            <div class="muted" style="font-size:.8rem">Started {{ a.start_date | human_date }} &middot; {{ a.monthly_rent | peso }}/mo</div>
+          </div>
+          {{ badge(a.status_label, 'success' if a.status == C.AGREEMENT_ACTIVE else 'muted') }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty_state('No agreements', 'This tenant has no rental agreement yet.', 'file-text') }}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('receipt', 'icon') }} Payment history</h3>
+      <span class="badge badge-outline">{{ payments | length }}</span>
+    </div>
+    {% if payments %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Period</th><th>Due</th><th class="num">Balance</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td class="strong">{{ p.period_label or p.billing_period }}</td>
+            <td>{{ p.due_date | human_date }}</td>
+            <td class="num">{{ p.balance | peso }}</td>
+            <td>{{ badge(p.status_label, p.status_tone) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    {{ empty_state('No billing yet', 'Billing statements for this tenant will appear here.', 'receipt') }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

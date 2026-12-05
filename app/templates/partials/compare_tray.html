@@ -1,0 +1,6 @@
+<div class="compare-tray" data-compare-tray data-compare-url="{{ url_for('seeker.compare_page') }}">
+  <span class="row-center">{{ icon('columns-3', 'icon') }} <strong>Comparison</strong> <span class="badge badge-navy" data-tray-count>0</span></span>
+  <div class="tray-items" data-tray-items></div>
+  <button type="button" class="btn btn-ghost btn-sm" style="color:#fff" data-tray-clear>Clear</button>
+  <a class="btn btn-light btn-sm disabled" data-tray-go href="{{ url_for('seeker.compare_page') }}">Compare selected</a>
+</div>

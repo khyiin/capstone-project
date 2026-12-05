@@ -1,0 +1,70 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
+{% block title %}Payments - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Payments{% endblock %}
+{% block page_title %}Payments{% endblock %}
+{% block page_sub %}<p class="sub">Your monthly rent billing and payment history.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.calendar') }}">{{ icon('calendar-days', 'icon icon-sm') }} Schedule</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_total | peso_short }}</div><div class="stat-label">Outstanding balance</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ outstanding_count }}</div><div class="stat-label">Unpaid billing period(s)</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('wallet') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ agreement.monthly_rent | peso_short }}</div><div class="stat-label">Monthly rent</div></div>
+  </div>
+</div>
+
+{% if not paymongo_enabled %}
+<div class="notice notice-warn mb-2">{{ icon('alert-triangle') }} Online payment is not configured on this deployment. Please settle your rent with the property office; recorded payments will appear here.</div>
+{% else %}
+<div class="notice mb-2">{{ icon('shield-check') }} Online payments are processed securely through PayMongo. Your billing record updates automatically once the provider confirms the payment.</div>
+{% endif %}
+
+{% if payments %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Billing period</th><th>Due date</th><th class="num">Amount due</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td><span class="strong">{{ p.period_label or p.billing_period }}</span></td>
+          <td>{{ p.due_date | human_date }}</td>
+          <td class="num">{{ p.amount_due | peso }}</td>
+          <td class="num">{{ p.amount_paid | peso }}</td>
+          <td class="num">{{ p.balance | peso }}</td>
+          <td>{{ badge(p.status_label, p.status_tone) }}</td>
+          <td class="text-right">
+            {% if p.is_settled %}
+            <span class="muted" style="font-size:.8rem">{{ icon('check-circle-2', 'icon icon-sm') }} Settled</span>
+            {% elif paymongo_enabled %}
+            <form method="post" action="{{ url_for('seeker.payment_checkout', payment_id=p.id) }}" data-confirm="Proceed to the secure online payment for {{ p.period_label or p.billing_period }}?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm" type="submit">{{ icon('credit-card', 'icon icon-sm') }} Pay {{ p.balance | peso_short }}</button>
+            </form>
+            {% else %}
+            <span class="muted" style="font-size:.8rem">Pay at the office</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No billing records', 'Your monthly rent statements will appear here once billing begins.', 'receipt') }}
+{% endif %}
+{% endblock %}

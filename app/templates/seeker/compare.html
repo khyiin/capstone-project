@@ -1,0 +1,147 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, empty_state %}
+{% set dash = current_user.is_authenticated and current_user.is_seeker %}
+{% block title %}Compare favorites - {{ APP_NAME }}{% endblock %}
+{% block page_title %}Compare favorites{% endblock %}
+{% block page_sub %}<p class="sub">Look at up to three of your saved places side by side.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('heart', 'icon icon-sm') }} Back to favorites</a>
+{% endblock %}
+
+{% block content %}
+<div class="{{ '' if dash else 'container' }}" {% if not dash %}style="padding-top:1.75rem;padding-bottom:1rem"{% endif %}>
+
+  {% if not dash %}
+  <div class="page-head">
+    <div>
+      <div class="breadcrumb"><a href="{{ url_for('main.index') }}">Home</a> <span>/</span> <span>Compare</span></div>
+      <h1>Compare favorites</h1>
+      <p class="sub">Pick two or three of your saved places to compare rent, capacity, amenities and house policies.</p>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if items %}
+  {% set rents = items | map(attribute='cheapest') | list %}
+  {% set max_rent = rents | max %}
+  {% set avail_list = items | map(attribute='property') | map(attribute='available_room_count') | list %}
+  {% set max_avail = avail_list | max %}
+  {% set cap_list = items | map(attribute='property') | map(attribute='total_capacity') | list %}
+  {% set max_cap = cap_list | max %}
+  {% set min_price = rents | min %}
+
+  <div class="grid grid-3 mb-3">
+    <div class="card chart-card">
+      <div class="card-header"><h2>{{ icon('wallet', 'icon') }} Monthly rent</h2><span class="muted" style="font-size:.78rem">lower is better</span></div>
+      <div class="card-body">
+        {% for it in items %}
+        <div class="chart-row">
+          <div class="chart-label">{{ it.property.name }}</div>
+          <div class="chart-track">
+            <div class="chart-bar {{ 'chart-bar-best' if it.cheapest == min_price }}" style="width: {{ (it.cheapest / max_rent * 100) if max_rent else 0 }}%"></div>
+          </div>
+          <div class="chart-value">{{ it.cheapest | peso_short }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-header"><h2>{{ icon('door-open', 'icon') }} Available rooms</h2><span class="muted" style="font-size:.78rem">higher is better</span></div>
+      <div class="card-body">
+        {% for it in items %}
+        <div class="chart-row">
+          <div class="chart-label">{{ it.property.name }}</div>
+          <div class="chart-track">
+            <div class="chart-bar {{ 'chart-bar-best' if it.property.available_room_count == max_avail }}" style="width: {{ (it.property.available_room_count / max_avail * 100) if max_avail else 0 }}%"></div>
+          </div>
+          <div class="chart-value">{{ it.property.available_room_count }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-header"><h2>{{ icon('users', 'icon') }} Total capacity</h2><span class="muted" style="font-size:.78rem">higher is better</span></div>
+      <div class="card-body">
+        {% for it in items %}
+        <div class="chart-row">
+          <div class="chart-label">{{ it.property.name }}</div>
+          <div class="chart-track">
+            <div class="chart-bar {{ 'chart-bar-best' if it.property.total_capacity == max_cap }}" style="width: {{ (it.property.total_capacity / max_cap * 100) if max_cap else 0 }}%"></div>
+          </div>
+          <div class="chart-value">{{ it.property.total_capacity }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th class="rowhead">Place</th>
+          {% for it in items %}
+          <th>
+            {% if it.property.primary_photo %}<img class="compare-thumb" src="{{ it.property.primary_photo }}" alt="{{ it.property.name }}" loading="lazy">{% endif %}
+            <a class="strong" href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">{{ it.property.name }}</a>
+            <div class="muted" style="font-size:.78rem">{{ icon('map-pin', 'icon icon-sm') }} {{ it.property.location_label }}</div>
+            <div class="row wrap mt-1" style="gap:.4rem">
+              <a class="btn btn-outline btn-sm" href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">View</a>
+              <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.compare_page', ids=(items | map(attribute='property') | map(attribute='id') | reject('equalto', it.property.id) | join(','))) }}">Remove</a>
+            </div>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th class="rowhead">Monthly rent</th>
+          {% for it in items %}
+          <td class="{{ 'best' if it.cheapest == min_price }}">{{ it.cheapest | peso }}{% if it.cheapest == min_price %} <span class="badge badge-success">Lowest</span>{% endif %}</td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <th class="rowhead">Type</th>
+          {% for it in items %}<td>{{ it.property.type_label }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th class="rowhead">Barangay</th>
+          {% for it in items %}<td>{{ it.property.barangay }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th class="rowhead">Available rooms</th>
+          {% for it in items %}<td>{{ it.property.available_room_count }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <th class="rowhead">Total capacity</th>
+          {% for it in items %}<td>{{ it.property.total_capacity }} occupant(s)</td>{% endfor %}
+        </tr>
+        <tr>
+          <th class="rowhead">Rules &amp; policy</th>
+          {% for it in items %}
+          <td><div class="chip-list">{% for label in it.property.policy_summary %}<span class="chip chip-sm">{{ label }}</span>{% else %}<span class="muted">No restrictions listed</span>{% endfor %}</div></td>
+          {% endfor %}
+        </tr>
+        {% for amenity in all_amenities %}
+        <tr>
+          <th class="rowhead">{{ amenity }}</th>
+          {% for it in items %}
+          <td>{% if amenity in it.amenities %}{{ icon('check', 'icon icon-sm') }} <span class="best">Yes</span>{% else %}<span class="muted">{{ icon('minus', 'icon icon-sm') }} No</span>{% endif %}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="row mt-3">
+    <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to favorites</a>
+  </div>
+  {% else %}
+  {{ empty_state('Nothing to compare yet', 'Save places with the heart button, then select them in your favorites to compare side by side.', 'columns-3') }}
+  <div class="row mt-2"><a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Find rentals</a></div>
+  {% endif %}
+</div>
+{% endblock %}

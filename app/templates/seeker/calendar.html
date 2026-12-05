@@ -1,0 +1,75 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon, badge %}
+{% block title %}Schedule &amp; rent - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Schedule &amp; rent{% endblock %}
+{% block page_title %}Schedule &amp; rent{% endblock %}
+{% block page_sub %}<p class="sub">{{ prop.name }} &middot; rent due dates, move-in and lease events.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.calendar', year=prev[0], month=prev[1]) }}">{{ icon('chevron-left', 'icon icon-sm') }} Prev</a>
+  <a class="btn btn-outline" href="{{ url_for('seeker.calendar') }}">Today</a>
+  <a class="btn" href="{{ url_for('seeker.calendar', year=next[0], month=next[1]) }}">Next {{ icon('chevron-right', 'icon icon-sm') }}</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start;">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('calendar-days', 'icon') }} {{ month_label }}</h3>
+      <div class="chip-list">
+        <span class="chip chip-sm cal-event-paid">{{ icon('check', 'icon icon-sm') }} Paid</span>
+        <span class="chip chip-sm cal-event-due">{{ icon('clock', 'icon icon-sm') }} Due</span>
+        <span class="chip chip-sm cal-event-overdue">{{ icon('alert-circle', 'icon icon-sm') }} Overdue</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="calendar">
+        {% for day in weekdays %}<div class="cal-head">{{ day }}</div>{% endfor %}
+        {% for week in weeks %}
+          {% for cell in week %}
+          <div class="cal-cell {{ 'blank' if not cell.in_month }} {{ 'today' if cell.is_today }}">
+            <div class="cal-day">{{ cell.date.day }}</div>
+            {% for event in cell.events %}
+            <span class="cal-event cal-event-{{ event.tone }}" title="{{ event.label }}">{{ event.label }}</span>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('list', 'icon') }} Upcoming</h3></div>
+      {% if upcoming %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for item in upcoming %}
+        <li>
+          <span class="stat-icon">{{ icon('calendar-clock') }}</span>
+          <div class="grow">
+            <span class="strong">{{ item.label }}</span>
+            <div class="muted" style="font-size:.8rem">{{ item.date | human_date }}</div>
+          </div>
+          {{ badge(item.tone | title, 'info') }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body muted">No upcoming events this period.</div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('info', 'icon') }} Agreement</h3></div>
+      <div class="card-body">
+        <div class="detail-list">
+          <div class="detail-item"><div class="detail-label">Move-in date</div><div class="detail-value">{{ agreement.start_date | human_date }}</div></div>
+          <div class="detail-item"><div class="detail-label">Lease ends</div><div class="detail-value">{{ agreement.end_date | human_date if agreement.end_date else 'Open-ended' }}</div></div>
+          <div class="detail-item"><div class="detail-label">Monthly rent</div><div class="detail-value">{{ agreement.monthly_rent | peso }}</div></div>
+        </div>
+        <a class="btn btn-outline btn-sm mt-2" href="{{ url_for('seeker.payments') }}">{{ icon('receipt', 'icon icon-sm') }} Go to payments</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

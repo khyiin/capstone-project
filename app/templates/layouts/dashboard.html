@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon %}
+{% block body_class %}dashboard{% endblock %}
+{% block body %}
+<div class="app-frame">
+  <header class="app-header">
+    <div class="app-header-inner">
+      <a class="app-brand" href="{{ url_for(current_user.dashboard_endpoint) }}">
+        <span class="brand-mark">{{ icon('home', 'icon') }}</span>
+        <span>{{ APP_NAME }}</span>
+      </a>
+
+      <div class="app-actions">
+        {% if current_user.is_seeker %}
+        <a class="btn btn-outline btn-sm app-find" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} <span class="nowrap">Find a place</span></a>
+        {% else %}
+        <a class="btn btn-outline btn-sm app-find" href="{{ url_for('main.index') }}">{{ icon('arrow-left', 'icon icon-sm') }} <span class="nowrap">Public site</span></a>
+        {% endif %}
+
+        {% block account_notifications %}
+        <a class="icon-btn" href="{{ url_for(current_user.role ~ '.notifications') }}" aria-label="Notifications">
+          {{ icon('bell') }}
+          {% if unread_notifications %}<span class="dot-badge"></span>{% endif %}
+        </a>
+        {% endblock %}
+
+        <div class="dropdown" data-dropdown>
+          <button class="user-menu" type="button" data-dropdown-toggle aria-haspopup="true" aria-expanded="false">
+            <span class="avatar avatar-sm">{{ current_user.initials }}</span>
+            {{ icon('menu', 'icon icon-sm') }}
+          </button>
+          <div class="dropdown-menu dropdown-menu-wide">
+            <div class="dropdown-head">
+              <span class="avatar">{{ current_user.initials }}</span>
+              <span>
+                <span class="strong" style="display:block">{{ current_user.full_name }}</span>
+                <span class="muted" style="font-size:.76rem">{{ current_user.role_label }}</span>
+              </span>
+            </div>
+            <div class="dropdown-divider"></div>
+            <nav class="dropdown-nav">
+              {% block account_nav %}{% endblock %}
+            </nav>
+            <div class="dropdown-divider"></div>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit">{{ icon('log-out', 'icon icon-sm') }} Log out</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="content app-content">
+    {% block page %}
+    <div class="page-head">
+      <div>
+        {% block breadcrumb %}{% endblock %}
+        <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+        {% block page_sub %}{% endblock %}
+      </div>
+      <div class="row">{% block page_actions %}{% endblock %}</div>
+    </div>
+    {% block content %}{% endblock %}
+    {% endblock %}
+  </main>
+</div>
+{% block tray %}{% endblock %}
+{% endblock %}

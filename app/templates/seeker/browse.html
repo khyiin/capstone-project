@@ -1,0 +1,127 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, property_card, empty_state %}
+{% set dash = current_user.is_authenticated and current_user.is_seeker %}
+{% set type_icons = {'boarding_house': 'building-2', 'dormitory': 'bed-double', 'apartment': 'building', 'bed_space': 'bed-single', 'house_for_rent': 'home'} %}
+{% block title %}Find a place - {{ APP_NAME }}{% endblock %}
+{% block page_title %}Find a place in {{ C.MUNICIPALITY }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ total }} affordable listing(s) grouped by barangay.</p>{% endblock %}
+
+{% block content %}
+<div class="{{ '' if dash else 'container' }}" {% if not dash %}style="padding-top:1.75rem;padding-bottom:2rem"{% endif %}>
+
+  {% if not dash %}
+  <div class="page-head">
+    <div>
+      <div class="breadcrumb"><a href="{{ url_for('main.index') }}">Home</a> <span>/</span> <span>Discover</span></div>
+      <h1>Find a place in {{ C.MUNICIPALITY }}</h1>
+    </div>
+  </div>
+  {% endif %}
+
+  {# One connected search-and-filter card: keyword, type and advanced filters
+     all live in a single form so the flow never feels split. #}
+  <form class="discover-search mb-3" method="get" action="{{ url_for('seeker.search') }}">
+    <div class="discover-search-bar">
+      <span class="discover-search-icon">{{ icon('search') }}</span>
+      <input class="input discover-search-input" type="search" name="q" value="{{ filters.q }}"
+             placeholder="Search by name, barangay, or landmark...">
+      <button class="btn discover-search-go" type="submit">{{ icon('search', 'icon icon-sm') }} <span class="nowrap">Search</span></button>
+      <button class="btn btn-outline discover-search-toggle" type="button" data-filter-toggle aria-expanded="false">
+        {{ icon('sliders-horizontal', 'icon icon-sm') }} <span class="nowrap">Filters{% if filters.barangay or filters.min_price or filters.max_price or filters.room_capacity or filters.destination_id %} (active){% endif %}</span>
+      </button>
+    </div>
+
+    <div class="type-pills" role="group" aria-label="Filter by accommodation type">
+      <label class="type-pill {{ 'active' if not filters.accommodation_type }}">
+        <input type="radio" name="accommodation_type" value="" data-autosubmit {{ 'checked' if not filters.accommodation_type }}>
+        {{ icon('layout-grid', 'icon icon-sm') }} All types
+      </label>
+      {% for value, label in C.ACCOMMODATION_TYPE_LABELS.items() %}
+      <label class="type-pill {{ 'active' if filters.accommodation_type == value }}">
+        <input type="radio" name="accommodation_type" value="{{ value }}" data-autosubmit {{ 'checked' if filters.accommodation_type == value }}>
+        {{ icon(type_icons.get(value, 'house'), 'icon icon-sm') }} {{ label }}
+      </label>
+      {% endfor %}
+    </div>
+
+    <div class="discover-search-extra" data-filter-panel hidden>
+      <div class="grid grid-3">
+        <div class="field">
+          <label class="label" for="f-barangay">Barangay</label>
+          <select class="select" id="f-barangay" name="barangay">
+            <option value="">All barangays</option>
+            {% for b in C.BARANGAYS %}<option value="{{ b }}" {{ 'selected' if filters.barangay == b }}>{{ b }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="f-capacity">Room capacity (occupants)</label>
+          <input class="input" id="f-capacity" name="room_capacity" type="number" min="1" max="20" value="{{ filters.room_capacity }}" placeholder="Any">
+        </div>
+        <div class="field">
+          <label class="label" for="f-dest">Near a place <span class="muted">(optional)</span></label>
+          <select class="select" id="f-dest" name="destination_id">
+            <option value="0">Anywhere in Minglanilla</option>
+            {% for d in destinations %}<option value="{{ d.id }}" {{ 'selected' if filters.destination_id == d.id }}>{{ d.name }} ({{ d.barangay }})</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-3">
+        <div class="field">
+          <label class="label" for="f-min">Minimum budget (PHP)</label>
+          <input class="input" id="f-min" name="min_price" type="number" min="0" step="100" value="{{ filters.min_price }}" placeholder="e.g. 1000">
+        </div>
+        <div class="field">
+          <label class="label" for="f-max">Maximum budget (PHP)</label>
+          <input class="input" id="f-max" name="max_price" type="number" min="0" step="100" value="{{ filters.max_price }}" placeholder="e.g. 3000">
+        </div>
+        {% if filters.destination_id %}
+        <div class="field">
+          <label class="label" for="f-km">Within distance (km)</label>
+          <input class="input" id="f-km" name="max_distance_km" type="number" min="0.5" max="25" step="0.5" value="{{ filters.max_distance_km }}" placeholder="e.g. 2">
+        </div>
+        {% endif %}
+      </div>
+      <div class="row wrap">
+        <button class="btn" type="submit">{{ icon('search', 'icon icon-sm') }} Apply filters</button>
+        <a class="btn btn-ghost" href="{{ url_for('seeker.search') }}">Reset</a>
+      </div>
+    </div>
+  </form>
+
+  {% if destination %}
+  <div class="notice mb-2 row-center wrap">
+    {{ icon('route') }}
+    <span class="grow">Showing places near <strong>{{ destination.name }}</strong> ({{ destination.barangay }}).</span>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.search', accommodation_type=filters.accommodation_type or none, barangay=filters.barangay or none, q=filters.q or none) }}">Clear place</a>
+  </div>
+  {% endif %}
+
+  {% if pref %}
+  <div class="notice mb-2 row-center wrap">
+    {{ icon('sliders-horizontal') }}
+    <span class="grow">Results include your default preference (facilities and rules &amp; policy).</span>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.preferences') }}">Edit</a>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.search', q=filters.q or none, barangay=filters.barangay or none, accommodation_type=filters.accommodation_type or none, ignore_pref=1) }}">Ignore for this search</a>
+  </div>
+  {% endif %}
+
+  {% if groups %}
+    <div class="row-between mb-2 wrap">
+      <span class="muted">{{ total }} listing(s) across {{ groups | length }} barangay(s).</span>
+    </div>
+    {% for name, props in groups.items() %}
+    <div class="browse-group">
+      <div class="browse-group-head">
+        <h2>{{ icon('map-pin', 'icon') }} {{ name }}</h2>
+        <span class="muted" style="font-size:.85rem">{{ props | length }} listing(s)</span>
+      </div>
+      <div class="grid grid-3">
+        {% for entry in props %}{{ property_card(entry['property'], score=entry['score'], room=entry['room']) }}{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    {{ empty_state('No accommodations found', 'Try another type or barangay, clear the nearby place, or widen your keyword.', 'search-x') }}
+  {% endif %}
+</div>
+{% endblock %}
