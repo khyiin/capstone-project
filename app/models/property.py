@@ -273,8 +273,12 @@ class Room(TimestampMixin, db.Model):
         """Whether this room can still receive a reservation request.
 
         Availability is derived from capacity minus approved occupants. A room
-        is only unavailable when it is administratively blocked or every slot
-        has been allocated; a partially occupied shared room stays bookable.
+        is only unavailable when it is administratively blocked (maintenance or
+        explicitly marked unavailable) or every slot has been filled. The stored
+        ``status`` field for available/occupied is intentionally NOT used here —
+        it may be stale. Only the real occupancy count decides whether a seeker
+        can make a new reservation, so a partially occupied shared room stays
+        bookable as long as open_slots > 0.
         """
         if self.status in (C.ROOM_STATUS_MAINTENANCE, C.ROOM_STATUS_UNAVAILABLE):
             return False

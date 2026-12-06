@@ -600,12 +600,16 @@ def property_detail(property_id, room_id):
     score = search_scores.get(room.id) if room is not None else None
 
     form = ReservationForm()
-    if room and room.open_slots:
-        # Default to the room's remaining free slots; a seeker may request fewer
-        # but never more than what is currently open.
-        form.occupants.data = room.open_slots
-    elif pref and pref.occupants:
-        form.occupants.data = pref.occupants
+    # Default to a single slot. A seeker explicitly chooses how many of the
+    # room's remaining slots they need, so approving a request only consumes the
+    # occupants actually asked for instead of the whole room. A saved default
+    # preference is honoured only when it still fits the room's open slots.
+    default_occupants = 1
+    if pref and pref.occupants:
+        wanted = max(1, int(pref.occupants))
+        if room is None or wanted <= room.open_slots:
+            default_occupants = wanted
+    form.occupants.data = default_occupants
 
     other_rooms = sorted(
         [sibling for sibling in prop.rooms if (room is None or sibling.id != room.id) and sibling.is_reservable],

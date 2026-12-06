@@ -239,7 +239,7 @@
             {{ form.hidden_tag() }}
             <div class="field mb-2">
               <label class="label">Number of occupants</label>
-              <input class="input" type="number" name="occupants" value="{{ form.occupants.data or room.open_slots }}" min="1" max="{{ room.open_slots }}">
+              <input class="input" type="number" name="occupants" value="{{ form.occupants.data or 1 }}" min="1" max="{{ room.open_slots }}">
               <div class="help">This room has {{ room.open_slots }} of {{ room.capacity }} slot(s) open. You can request up to {{ room.open_slots }}.</div>
             </div>
             <div class="field mb-2">

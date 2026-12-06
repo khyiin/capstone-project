@@ -1353,14 +1353,26 @@ def seed_barangay_coverage() -> dict:
     seed_reference_data()
     created = {"properties": 0, "rooms": 0}
 
+    # Map placeholder emails in BARANGAY_COVERAGE to real owner accounts.
+    # The demonstration seeder uses danielle/quin/tina as placeholders, but
+    # the actual DB accounts are owner1/owner2/owner3@minglarent.com.
+    _fallback = {
+        "danielle@gmail.com": "owner1@minglarent.com",
+        "quin@gmail.com":     "owner2@minglarent.com",
+        "tina@gmail.com":     "owner3@minglarent.com",
+    }
     emails = {spec["owner"] for spec in BARANGAY_COVERAGE}
     owners = {}
     for email in emails:
         user = User.query.filter_by(email=email).first()
         if user is None:
+            fallback_email = _fallback.get(email)
+            if fallback_email:
+                user = User.query.filter_by(email=fallback_email).first()
+        if user is None:
             raise RuntimeError(
-                f"Owner account '{email}' was not found. Create the demonstration "
-                "owners before running the barangay coverage seeder."
+                f"Owner account '{email}' (or its fallback '{_fallback.get(email, 'none')}') "
+                "was not found. Run 'flask seed' or 'flask seed-test-accounts' first."
             )
         owners[email] = user
 

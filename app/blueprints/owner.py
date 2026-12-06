@@ -601,6 +601,15 @@ def reservation_decide(reservation_id):
         ))
         db.session.flush()
 
+        # Guard against a concurrent approval that filled the slot first so the
+        # room can never be overbooked: real occupancy is re-checked after the
+        # occupant row is written, and the whole approval is rolled back if it
+        # would exceed capacity.
+        if room.occupied_slots > room.capacity:
+            db.session.rollback()
+            flash("This room was just filled by another approval, so this request could not be approved.", "error")
+            return redirect(url_for("owner.reservation_detail", reservation_id=reservation_id))
+
         # Availability is derived from occupancy: the room only becomes
         # "occupied" once every slot is taken, and stays available otherwise.
         room.sync_status()
