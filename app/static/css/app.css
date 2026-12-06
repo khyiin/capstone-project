@@ -900,10 +900,9 @@ html { scroll-behavior: smooth; }
 .browse-rail {
   display: flex; gap: 1rem; overflow-x: auto;
   padding: 0.4rem 0 1rem; scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none;
 }
-.browse-rail::-webkit-scrollbar { height: 6px; }
-.browse-rail::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+.browse-rail::-webkit-scrollbar { display: none; }
 .browse-rail-card { flex: 0 0 290px; scroll-snap-align: start; }
 @media (max-width: 600px) { .browse-rail-card { flex: 0 0 260px; } }
 

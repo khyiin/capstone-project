@@ -97,6 +97,28 @@ def _preference(user) -> TenantPreference | None:
     return None
 
 
+def _gender_restriction_message(prop, gender: str | None) -> str | None:
+    """Return a human-readable block reason if the seeker's gender does not
+    match the property's occupant-gender policy, otherwise ``None``.
+
+    The restriction is read from the property-level policy flags that apply to
+    every room in the listing. Seekers without a registered gender cannot be
+    verified against a gender-restricted room and are asked to set it first.
+    """
+    g = (gender or "").strip().lower()
+    if getattr(prop, "female_occupants_only", False):
+        if g == "male":
+            return "This room is for female occupants only. You cannot reserve it with a male account."
+        if not g:
+            return "This room is for female occupants only. Set your gender in your profile to continue."
+    if getattr(prop, "male_occupants_only", False):
+        if g == "female":
+            return "This room is for male occupants only. You cannot reserve it with a female account."
+        if not g:
+            return "This room is for male occupants only. Set your gender in your profile to continue."
+    return None
+
+
 def _active_agreement(user) -> RentalAgreement | None:
     return RentalAgreement.query.filter_by(tenant_id=user.id, status=C.AGREEMENT_ACTIVE).first()
 
@@ -165,16 +187,11 @@ def _browse(args, user) -> dict:
     if atype in C.ACCOMMODATION_TYPES:
         query = query.filter(Property.accommodation_type == atype)
 
-    # A "search" is an explicit user action (keyword or any filter). The saved
-    # default preference only refines *search* results; the plain browse view
-    # always shows every published listing, so newly added properties and rooms
-    # appear immediately. Suitability scores are likewise a search-time aid.
-    has_searched = bool(
-        q or barangay or atype
-        or args.get("min_price") or args.get("max_price")
-        or args.get("room_capacity") or destination_id
-        or args.get("max_distance_km")
-    )
+    # A "search" is an explicit action: the seeker clicking the Search / Apply
+    # filters button. Clicking accommodation-category pills or browsing by
+    # barangay is NOT a search, so suitability scores stay hidden. The hidden
+    # ``search=1`` field is only present on the explicit search form.
+    has_searched = args.get("search") == "1"
 
     destination = db.session.get(Destination, destination_id) if destination_id else None
 
@@ -191,6 +208,10 @@ def _browse(args, user) -> dict:
             "destination": destination,
             "room_capacity": capacity,
         })
+        # Only score when there is something to match (saved preferences or
+        # entered search criteria). An empty search must never show scores.
+        if criteria is not None and not criteria.has_signal:
+            criteria = None
 
     entries: list[dict] = []
     for prop in query.all():
@@ -228,8 +249,20 @@ def _browse(args, user) -> dict:
         (item["room"].room_number or "").lower(),
     ))
 
+    # Top recommendations: the strongest matches, ranked highest score first.
+    top_recommendations = sorted(
+        (entry for entry in entries if entry["score"]),
+        key=lambda entry: entry["score"].percentage,
+        reverse=True,
+    )[:4]
+    recommended_room_ids = {entry["room"].id for entry in top_recommendations}
+
     groups: "OrderedDict[str, list[dict]]" = OrderedDict()
     for entry in entries:
+        # A room featured in Top Recommendations must not appear again in the
+        # grouped results below, so each room is shown exactly once.
+        if entry["room"].id in recommended_room_ids:
+            continue
         groups.setdefault(entry["property"].barangay, []).append(entry)
     groups = OrderedDict(sorted(groups.items(), key=lambda item: (item[0] or "").lower()))
 
@@ -517,6 +550,7 @@ def property_detail(property_id, room_id):
     )
 
     already_reserved = False
+    gender_restricted = False
     if current_user.is_authenticated and current_user.is_seeker and room is not None:
         already_reserved = (
             Reservation.query.filter_by(tenant_id=current_user.id, property_id=prop.id, room_id=room.id)
@@ -524,6 +558,7 @@ def property_detail(property_id, room_id):
             .first()
             is not None
         )
+        gender_restricted = _gender_restriction_message(prop, current_user.gender) is not None
 
     return render_template(
         "seeker/property_detail.html",
@@ -537,6 +572,7 @@ def property_detail(property_id, room_id):
         similar=similar,
         distances=_distance_rows(prop, pref),
         already_reserved=already_reserved,
+        gender_restricted=gender_restricted,
         score=score,
         reviews=reviews,
         review_average=review_average,
@@ -652,6 +688,12 @@ def reservation_create(property_id, room_id):
     if room is None or not room.is_reservable:
         flash("This room is no longer available. Please choose another room in the same property.", "error")
         return redirect(url_for("seeker.property_detail", property_id=prop.id, room_id=room.id if room else None))
+
+    # Gender-based restrictions are enforced from the room's property policies.
+    gender_block = _gender_restriction_message(prop, current_user.gender)
+    if gender_block:
+        flash(gender_block, "error")
+        return redirect(url_for("seeker.property_detail", property_id=prop.id, room_id=room.id))
 
     if form.occupants.data > room.open_slots:
         flash(f"Room {room.room_number} has {room.open_slots} open slot(s) remaining.", "error")

@@ -43,6 +43,8 @@
 
   {# Search and advanced filter card #}
   <form class="discover-search mb-3" method="get" action="{{ url_for('seeker.search') }}">
+    {# Marks an explicit search submission (vs. category-pill browsing). #}
+    <input type="hidden" name="search" value="1">
     <div class="discover-search-bar">
       <span class="discover-search-icon">{{ icon('search') }}</span>
       <input class="input discover-search-input" type="search" name="q" value="{{ filters.q }}"
@@ -133,10 +135,16 @@
       <h2>{{ icon('sparkles', 'icon') }} Top recommendations</h2>
       <span class="muted" style="font-size:.85rem">Best {{ top_recommendations | length }} match(es) for your search</span>
     </div>
-    <div class="grid grid-3">
-      {% for entry in top_recommendations %}
-      {{ property_card(entry['property'], score=entry['score'], room=entry['room']) }}
-      {% endfor %}
+    <div class="browse-rail-wrap" data-rail-wrap>
+      <button class="rail-nav rail-prev" type="button" data-rail-prev aria-label="Scroll left">{{ icon('chevron-left', 'icon') }}</button>
+      <div class="browse-rail" data-rail>
+        {% for entry in top_recommendations %}
+        <div class="browse-rail-card">
+          {{ property_card(entry['property'], score=entry['score'], room=entry['room']) }}
+        </div>
+        {% endfor %}
+      </div>
+      <button class="rail-nav rail-next" type="button" data-rail-next aria-label="Scroll right">{{ icon('chevron-right', 'icon') }}</button>
     </div>
   </section>
   {% endif %}

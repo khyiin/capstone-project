@@ -229,6 +229,10 @@
           {% elif already_reserved %}
             <div class="notice mb-2">{{ icon('info') }} You already have a pending or approved reservation for this property.</div>
             <a class="btn btn-outline btn-block" href="{{ url_for('seeker.reservations') }}">View my reservations</a>
+          {% elif gender_restricted %}
+            <div class="notice notice-warn mb-2">{{ icon('alert-triangle') }} This room has a gender-based occupancy restriction that does not match your account.</div>
+            <p class="muted mb-0">Update your gender in your profile, or browse other rooms without this restriction.</p>
+            <a class="btn btn-outline btn-block mt-2" href="{{ url_for('seeker.profile') }}">{{ icon('user-round', 'icon icon-sm') }} Update my profile</a>
           {% elif not room or not room.is_reservable %}
             <div class="notice notice-warn mb-0">{{ icon('alert-triangle') }} This room is currently occupied or unavailable. Browse the other rooms in this property.</div>
           {% else %}
