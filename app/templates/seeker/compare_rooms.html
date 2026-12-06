@@ -1,0 +1,611 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, badge, empty_state, score_ring %}
+{% set dash = current_user.is_authenticated and current_user.is_seeker %}
+{% block title %}Compare rooms - {{ APP_NAME }}{% endblock %}
+{% block page_title %}Room comparison{% endblock %}
+{% block page_sub %}<p class="sub">A side-by-side look at the rooms you shortlisted.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to favorites</a>
+{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+{% if items | length >= 2 %}
+
+{# ═══════════════════════════════════════════════════════════════
+   Pre-compute the comparison metrics from the actual room data
+   ═══════════════════════════════════════════════════════════════ #}
+{% set n           = items | length %}
+{% set rents       = items | map(attribute='price') | list %}
+{% set min_rent    = rents | min %}
+{% set max_rent    = rents | max %}
+{% set caps        = items | map(attribute='capacity') | list %}
+{% set max_cap     = caps | max %}
+{% set slots       = items | map(attribute='open_slots') | list %}
+{% set max_slots   = slots | max %}
+{% set amen_counts = items | map(attribute='amenities') | map('length') | list %}
+{% set max_amen    = amen_counts | max %}
+
+{# Preference match (only when the seeker has a complete preference profile) #}
+{% set scored      = items | selectattr('score') | list %}
+{% if scored %}
+  {% set top_item    = scored | sort(attribute='score.percentage', reverse=true) | first %}
+  {% set pick_reason = 'Best match to your preferences' %}
+{% else %}
+  {% set top_item    = items | sort(attribute='price') | first %}
+  {% set pick_reason = 'Lowest listed rent' %}
+{% endif %}
+{% set top_id = top_item.room.id %}
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 1 — Room hero cards
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="cmp-hero mb-4" style="--cmp-cols:{{ n }}">
+  {% for it in items %}
+  <div class="cmp-hero-card {% if it.room.id == top_id and n > 1 %}cmp-hero-card--winner{% endif %}">
+    {% if it.room.id == top_id and n > 1 %}
+    <div class="cmp-winner-banner">{{ icon('star', 'icon icon-sm') }} {{ pick_reason }}</div>
+    {% endif %}
+    <div class="cmp-hero-photo">
+      {% if it.photo %}
+      <img src="{{ it.photo }}" alt="{{ it.property.name }} - Room {{ it.room.room_number }}">
+      {% else %}
+      <div class="cmp-hero-photo-fallback">{{ icon('image', 'icon-xl') }}</div>
+      {% endif %}
+    </div>
+    <div class="cmp-hero-body">
+      <div class="badge badge-navy mb-1">{{ it.property.type_label }}</div>
+      <h2 class="cmp-hero-name">
+        <a href="{{ url_for('seeker.property_detail', property_id=it.property.id, room_id=it.room.id) }}">
+          Room {{ it.room.room_number }}
+        </a>
+      </h2>
+      <div class="cmp-hero-loc">{{ icon('building-2', 'icon icon-sm') }} {{ it.property.name }}</div>
+      <div class="cmp-hero-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ it.property.location_label }}</div>
+      <div class="cmp-hero-price">
+        {{ it.price | peso }}
+        <span class="cmp-hero-price-unit">/month</span>
+      </div>
+      <div class="cmp-badge-row mt-1">
+        {% if it.price == min_rent and n > 1 %}
+        <span class="cmp-badge-win">{{ icon('trending-down', 'icon icon-sm') }} Lowest rent</span>
+        {% endif %}
+        {% if it.capacity == max_cap and n > 1 %}
+        <span class="cmp-badge-win">{{ icon('users', 'icon icon-sm') }} Largest capacity</span>
+        {% endif %}
+        {% if not it.policy_restricted and n > 1 %}
+        <span class="cmp-badge-win">{{ icon('shield-check', 'icon icon-sm') }} No listed restrictions</span>
+        {% endif %}
+      </div>
+      {% if it.score %}
+      <div class="row-center mt-2" style="gap:.5rem">
+        {{ score_ring(it.score, 'sm') }}
+        <span class="muted" style="font-size:.8rem">{{ it.score.band }}</span>
+      </div>
+      {% endif %}
+      <div class="cmp-availability mt-2">
+        {% if it.availability == 'Available' %}
+        <span class="cmp-avail-dot cmp-avail-dot--ok"></span> Available now
+        {% else %}
+        <span class="cmp-avail-dot cmp-avail-dot--no"></span> {{ it.availability }}
+        {% endif %}
+      </div>
+      <div class="row-center wrap mt-2" style="gap:.4rem">
+        <a class="btn btn-sm" href="{{ url_for('seeker.property_detail', property_id=it.property.id, room_id=it.room.id) }}">{{ icon('eye', 'icon icon-sm') }} View room</a>
+        <a class="btn btn-sm btn-ghost"
+           href="{{ url_for('seeker.compare_rooms', room_ids=(items | map(attribute='room') | map(attribute='id') | reject('equalto', it.room.id) | join(','))) }}">
+          {{ icon('x', 'icon icon-sm') }} Remove
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 2 — Key metric score rings
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="card mb-4">
+  <div class="card-header">
+    <h3>{{ icon('gauge', 'icon') }} At a glance</h3>
+    <span class="muted" style="font-size:.78rem">Colour shows how each room stands among the selected rooms</span>
+  </div>
+  <div class="card-body">
+    <div class="cmp-glance-grid" style="--cmp-cols:{{ n }}">
+      {% set glance_metrics = [
+        ('Monthly rent',     'lower',  'wallet'),
+        ('Room capacity',    'higher', 'users'),
+        ('Open slots',       'higher', 'door-open'),
+        ('Amenities',        'higher', 'sparkles'),
+      ] %}
+      {% for metric_label, metric_dir, metric_icon in glance_metrics %}
+      <div class="cmp-glance-section">
+        <div class="cmp-glance-label">{{ icon(metric_icon, 'icon icon-sm') }} {{ metric_label }} <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">({{ 'lower is better' if metric_dir == 'lower' else 'higher is better' }})</span></div>
+        <div class="cmp-glance-cells">
+          {% for it in items %}
+            {% if metric_label == 'Monthly rent' %}
+              {% set val     = it.price %}
+              {% set best    = val == min_rent %}
+              {% set worst   = val == max_rent and max_rent != min_rent %}
+              {% set display = val | peso %}
+              {% set pct     = ((min_rent / val) * 100) | round | int if val else 0 %}
+            {% elif metric_label == 'Room capacity' %}
+              {% set val     = it.capacity %}
+              {% set best    = val == max_cap %}
+              {% set worst   = val == (caps | min) and (caps | min) != max_cap %}
+              {% set display = val ~ ' occupant(s)' %}
+              {% set pct     = ((val / max_cap) * 100) | round | int if max_cap else 0 %}
+            {% elif metric_label == 'Open slots' %}
+              {% set val     = it.open_slots %}
+              {% set best    = val == max_slots %}
+              {% set worst   = val == (slots | min) and (slots | min) != max_slots %}
+              {% set display = val ~ ' open' %}
+              {% set pct     = ((val / max_slots) * 100) | round | int if max_slots else 0 %}
+            {% else %}
+              {% set val     = it.amenities | length %}
+              {% set best    = val == max_amen %}
+              {% set worst   = val == (amen_counts | min) and (amen_counts | min) != max_amen %}
+              {% set display = val ~ (' amenity' if val == 1 else ' amenities') %}
+              {% set pct     = ((val / max_amen) * 100) | round | int if max_amen else 0 %}
+            {% endif %}
+            {% set ring_cls = 'cmp-ring--best' if (best and n > 1) else ('cmp-ring--worst' if (worst and n > 1) else 'cmp-ring--mid') %}
+          <div class="cmp-glance-cell">
+            <div class="cmp-ring {{ ring_cls }}" style="--pct:{{ pct if n > 1 else 70 }}">
+              <span>{{ pct if n > 1 else '—' }}%</span>
+            </div>
+            <div class="cmp-glance-val">{{ display }}</div>
+            {% if best and n > 1 %}<div class="cmp-glance-tag cmp-glance-tag--best">Best</div>{% endif %}
+            {% if worst and n > 1 %}<div class="cmp-glance-tag cmp-glance-tag--low">Lower</div>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 3 — Radar chart + bar charts
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="cmp-charts-row mb-4">
+
+  <div class="card cmp-radar-card">
+    <div class="card-header">
+      <h3>{{ icon('crosshair', 'icon') }} Overall profile</h3>
+      <span class="muted" style="font-size:.78rem">Normalised 0–100 across five room dimensions</span>
+    </div>
+    <div class="card-body" style="display:flex;align-items:center;justify-content:center;padding:1rem">
+      <canvas id="radarChart" style="max-height:320px;max-width:400px"></canvas>
+    </div>
+  </div>
+
+  <div class="cmp-bar-col">
+    {% set bar_specs = [
+      ('Monthly rent',  'rent',  'lower is better'),
+      ('Room capacity', 'cap',   'higher is better'),
+      ('Open slots',    'slots', 'higher is better'),
+      ('Amenities',     'amen',  'higher is better'),
+    ] %}
+    {% for blabel, bkey, bhint in bar_specs %}
+    <div class="card cmp-bar-card">
+      <div class="cmp-bar-header">
+        <span class="cmp-bar-title">{{ blabel }}</span>
+        <span class="muted" style="font-size:.72rem">{{ bhint }}</span>
+      </div>
+      {% for it in items %}
+        {% if bkey == 'rent' %}
+          {% set bval  = it.price %}
+          {% set bdenom= max_rent if max_rent else 1 %}
+          {% set bbest = bval == min_rent and n > 1 %}
+          {% set bdisp = bval | peso %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% elif bkey == 'cap' %}
+          {% set bval  = it.capacity %}
+          {% set bdenom= max_cap if max_cap else 1 %}
+          {% set bbest = bval == max_cap and n > 1 %}
+          {% set bdisp = bval ~ ' occupant(s)' %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% elif bkey == 'slots' %}
+          {% set bval  = it.open_slots %}
+          {% set bdenom= max_slots if max_slots else 1 %}
+          {% set bbest = bval == max_slots and n > 1 %}
+          {% set bdisp = bval ~ ' open' %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% else %}
+          {% set bval  = it.amenities | length %}
+          {% set bdenom= max_amen if max_amen else 1 %}
+          {% set bbest = bval == max_amen and n > 1 %}
+          {% set bdisp = bval ~ ' listed' %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% endif %}
+      <div class="cmp-bar-row">
+        <div class="cmp-bar-prop">Rm {{ it.room.room_number }} · {{ it.property.name }}</div>
+        <div class="cmp-bar-track">
+          <div class="cmp-bar-fill {% if bbest %}cmp-bar-fill--best{% elif bkey == 'rent' %}cmp-bar-fill--warn{% endif %}"
+               style="width:{{ bpct }}%">
+          </div>
+        </div>
+        <div class="cmp-bar-val {% if bbest %}cmp-bar-val--best{% endif %}">{{ bdisp }}{% if bbest %} ★{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 4 — Amenities breakdown (shared with the property)
+   ═══════════════════════════════════════════════════════════════ #}
+{% if all_amenities %}
+<div class="card mb-4">
+  <div class="card-header">
+    <h3>{{ icon('sparkles', 'icon') }} Amenities breakdown</h3>
+    <span class="muted" style="font-size:.78rem">{{ all_amenities | length }} unique amenity(ies) across the selected rooms</span>
+  </div>
+  <div class="card-body" style="padding:.75rem 1rem">
+    <div class="cmp-amen-grid" style="--cmp-cols:{{ n }}">
+      <div class="cmp-amen-label-head"></div>
+      {% for it in items %}
+      <div class="cmp-amen-prop-head">Rm {{ it.room.room_number }}<br><span class="muted" style="font-weight:400">{{ it.property.name }}</span></div>
+      {% endfor %}
+      {% for amenity in all_amenities %}
+      <div class="cmp-amen-row-label">{{ amenity }}</div>
+      {% for it in items %}
+        {% if amenity in it.amenities %}
+        <div class="cmp-amen-cell cmp-amen-cell--yes" title="Room {{ it.room.room_number }} has {{ amenity }}">
+          {{ icon('check-circle-2', 'icon icon-sm') }}
+        </div>
+        {% else %}
+        <div class="cmp-amen-cell cmp-amen-cell--no" title="Room {{ it.room.room_number }} does not have {{ amenity }}">
+          {{ icon('minus', 'icon icon-sm') }}
+        </div>
+        {% endif %}
+      {% endfor %}
+      {% endfor %}
+    </div>
+    <p class="muted mt-2" style="font-size:.74rem">
+      {{ icon('info', 'icon icon-sm') }} Amenities are listed per property; every room in the same property shares them.
+    </p>
+  </div>
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 5 — Detailed comparison table
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="card mb-4">
+  <div class="card-header">
+    <h3>{{ icon('table-2', 'icon') }} Full comparison</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="cmp-full-table">
+      <thead>
+        <tr>
+          <th class="cmp-ft-rowhead">Feature</th>
+          {% for it in items %}
+          <th class="cmp-ft-colhead {% if it.room.id == top_id and n > 1 %}cmp-ft-colhead--win{% endif %}">
+            Room {{ it.room.room_number }}<br>
+            <span style="font-weight:400;font-size:.78rem">{{ it.property.name }}</span>
+            {% if it.room.id == top_id and n > 1 %}<br><span class="badge badge-success" style="margin-top:.3rem">{{ pick_reason }}</span>{% endif %}
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="cmp-ft-section-row"><td colspan="{{ n + 1 }}">{{ icon('info', 'icon icon-sm') }} Basic information</td></tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Property</td>
+          {% for it in items %}
+          <td><a href="{{ url_for('seeker.property_detail', property_id=it.property.id, room_id=it.room.id) }}">{{ it.property.name }}</a></td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Room number</td>
+          {% for it in items %}<td>{{ it.room.room_number }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Accommodation type</td>
+          {% for it in items %}<td>{{ it.property.type_label }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Barangay / location</td>
+          {% for it in items %}<td>{{ it.property.barangay }}, {{ it.property.city }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Floor</td>
+          {% for it in items %}<td>{{ it.floor or 'Not specified' }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Monthly rent</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.price == min_rent and n > 1 }}">
+            <span class="cmp-ft-price">{{ it.price | peso }}</span>
+            {% if it.price == min_rent and n > 1 %}<span class="badge badge-success">Lowest</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Room capacity</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.capacity == max_cap and n > 1 }}">
+            {{ it.capacity }} occupant(s)
+            {% if it.capacity == max_cap and n > 1 %}<span class="badge badge-success">Largest</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Open slots</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.open_slots == max_slots and n > 1 }}">
+            {{ it.open_slots }} open
+            {% if it.open_slots == max_slots and n > 1 %}<span class="badge badge-success">Most</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Availability</td>
+          {% for it in items %}
+          <td>
+            {% if it.availability == 'Available' %}
+            <span class="cmp-status-ok">{{ icon('circle', 'icon icon-sm') }} Available</span>
+            {% else %}
+            <span class="cmp-status-no">{{ icon('circle', 'icon icon-sm') }} {{ it.availability }}</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% if scored %}
+        <tr>
+          <td class="cmp-ft-rowhead">Match to your preferences</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.room.id == top_id and n > 1 }}">
+            {% if it.score %}{{ it.score.percentage }}% — {{ it.score.band }}{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endif %}
+        <tr class="cmp-ft-section-row"><td colspan="{{ n + 1 }}">{{ icon('sparkles', 'icon icon-sm') }} Amenities</td></tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Total amenities</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.amenities | length == max_amen and n > 1 }}">
+            {{ it.amenities | length }}
+            {% if it.amenities | length == max_amen and max_amen > 0 and n > 1 %}<span class="badge badge-success">Most</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% for amenity in all_amenities %}
+        <tr>
+          <td class="cmp-ft-rowhead cmp-ft-rowhead--amen">{{ amenity }}</td>
+          {% for it in items %}
+          <td class="cmp-ft-amen-cell">
+            {% if amenity in it.amenities %}
+            <span class="cmp-ft-yes">{{ icon('check-circle-2', 'icon icon-sm') }}</span>
+            {% else %}
+            <span class="cmp-ft-no">{{ icon('x-circle', 'icon icon-sm') }}</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        <tr class="cmp-ft-section-row"><td colspan="{{ n + 1 }}">{{ icon('scroll-text', 'icon icon-sm') }} Rules &amp; policy</td></tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Allowed</td>
+          {% for it in items %}
+          <td>
+            {% if it.policy_allowed %}
+            <div class="chip-list">{% for label in it.policy_allowed %}<span class="chip chip-sm chip-ok">{{ label }}</span>{% endfor %}</div>
+            {% else %}<span class="muted" style="font-size:.8rem">None specified</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Restrictions</td>
+          {% for it in items %}
+          <td>
+            {% if it.policy_restricted %}
+            <div class="chip-list">{% for label in it.policy_restricted %}<span class="chip chip-sm chip-no">{{ label }}</span>{% endfor %}</div>
+            {% else %}<span class="cmp-ft-yes" style="font-size:.82rem">{{ icon('check-circle-2', 'icon icon-sm') }} No restrictions</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Room description</td>
+          {% for it in items %}
+          <td>{{ it.description or 'No description provided' }}</td>
+          {% endfor %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 6 — Summary & recommendation
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="card mb-3">
+  <div class="card-header">
+    <h3>{{ icon('lightbulb', 'icon') }} Summary &amp; recommendation</h3>
+    <span class="muted" style="font-size:.78rem">Based on the room data owners have provided</span>
+  </div>
+  <div class="card-body">
+    {% if scored %}
+    <div class="notice notice-info mb-3 row-center wrap">
+      {{ icon('target') }}
+      <span class="grow">Best match to your saved preferences: <strong>Room {{ top_item.room.room_number }} — {{ top_item.property.name }}</strong> at {{ top_item.score.percentage }}% ({{ top_item.score.band }}).</span>
+    </div>
+    {% else %}
+    <div class="notice notice-info mb-3 row-center wrap">
+      {{ icon('info') }}
+      <span class="grow">
+        No match score yet — set your <a href="{{ url_for('seeker.preferences') }}">default preference</a> to see how well each room fits your needs.
+        {% if n > 1 %}Until then, the room with the <strong>lowest listed rent</strong> is Room {{ top_item.room.room_number }} — {{ top_item.property.name }}.{% endif %}
+      </span>
+    </div>
+    {% endif %}
+
+    <div class="cmp-summary-grid" style="--cmp-cols:{{ n }}">
+      {% for it in items %}
+      <div class="cmp-summary-card {% if it.room.id == top_id and n > 1 %}cmp-summary-card--winner{% endif %}">
+        {% if it.room.id == top_id and n > 1 %}
+        <div class="cmp-summary-crown">{{ icon('star', 'icon icon-sm') }} {{ pick_reason }}</div>
+        {% endif %}
+        <div class="cmp-summary-name">Room {{ it.room.room_number }}</div>
+        <div class="cmp-summary-loc">{{ icon('building-2', 'icon icon-sm') }} {{ it.property.name }} &middot; {{ it.property.barangay }}</div>
+        {% if it.score %}
+        <div class="row-center mb-1" style="gap:.5rem">{{ score_ring(it.score, 'sm') }}<span class="muted" style="font-size:.8rem">{{ it.score.band }}</span></div>
+        {% endif %}
+        <div class="cmp-summary-items">
+          {% if it.price == min_rent and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Lowest rent ({{ it.price | peso }}/mo)</div>
+          {% elif it.price == max_rent and max_rent != min_rent and n > 1 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} Highest rent ({{ it.price | peso }}/mo)</div>
+          {% endif %}
+
+          {% if it.capacity == max_cap and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Largest room capacity ({{ it.capacity }})</div>
+          {% elif it.capacity == (caps | min) and (caps | min) != max_cap and n > 1 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} Smallest room capacity ({{ it.capacity }})</div>
+          {% endif %}
+
+          {% if it.open_slots == max_slots and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Most open slots ({{ it.open_slots }})</div>
+          {% elif it.open_slots == 0 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} No open slots right now</div>
+          {% endif %}
+
+          {% if it.amenities | length == max_amen and max_amen > 0 and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Most amenities ({{ it.amenities | length }})</div>
+          {% elif it.amenities | length == 0 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} No amenities listed</div>
+          {% endif %}
+
+          {% if not it.policy_restricted %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} No listed restrictions</div>
+          {% else %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} {{ it.policy_restricted | length }} listed restriction(s)</div>
+          {% endif %}
+
+          {% if it.availability == 'Available' %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Available for reservation</div>
+          {% else %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} Currently {{ it.availability | lower }}</div>
+          {% endif %}
+        </div>
+        <a class="btn btn-outline btn-sm btn-block mt-2"
+           href="{{ url_for('seeker.property_detail', property_id=it.property.id, room_id=it.room.id) }}">
+          {{ icon('eye', 'icon icon-sm') }} View room details
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="muted mt-3" style="font-size:.76rem">
+      {{ icon('info', 'icon icon-sm') }}
+      Every figure above is taken directly from the information property owners entered.
+      Always visit the room in person before making a decision.
+    </p>
+  </div>
+</div>
+
+<div class="row mt-2">
+  <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to favorites</a>
+  <a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Find more rooms</a>
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   Chart.js radar chart data
+   ═══════════════════════════════════════════════════════════════ #}
+<script>
+(function () {
+  var PALETTE = ['#17446f', '#3273b5', '#1f7a52', '#b32929', '#9a6407'];
+
+  function normLower(val, max) { return max > 0 ? Math.round((1 - val / (max + 0.001)) * 100) : 50; }
+  function normHigher(val, max) { return max > 0 ? Math.round((val / max) * 100) : 0; }
+
+  var items = [
+    {% for it in items %}
+    {
+      label: {{ ('Rm ' ~ it.room.room_number ~ ' · ' ~ it.property.name) | tojson }},
+      rent:  {{ it.price }},
+      cap:   {{ it.capacity }},
+      slots: {{ it.open_slots }},
+      amen:  {{ it.amenities | length }},
+      noRestrict: {{ 1 if not it.policy_restricted else 0 }},
+    },
+    {% endfor %}
+  ];
+
+  var maxRent  = {{ max_rent or 1 }};
+  var maxCap   = {{ max_cap or 1 }};
+  var maxSlots = {{ max_slots or 1 }};
+  var maxAmen  = {{ max_amen or 1 }};
+
+  var datasets = items.map(function (it, i) {
+    return {
+      label: it.label,
+      data: [
+        normLower(it.rent, maxRent),
+        normHigher(it.cap, maxCap),
+        normHigher(it.slots, maxSlots),
+        normHigher(it.amen, maxAmen),
+        it.noRestrict * 100,
+      ],
+      backgroundColor: PALETTE[i % PALETTE.length] + '33',
+      borderColor: PALETTE[i % PALETTE.length],
+      borderWidth: 2,
+      pointBackgroundColor: PALETTE[i % PALETTE.length],
+      pointRadius: 4,
+    };
+  });
+
+  var ctx = document.getElementById('radarChart');
+  if (ctx) {
+    new Chart(ctx, {
+      type: 'radar',
+      data: {
+        labels: ['Rent value', 'Room capacity', 'Open slots', 'Amenities', 'No restrictions'],
+        datasets: datasets,
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { font: { family: 'Poppins, sans-serif', size: 11 }, padding: 14 },
+          },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) { return ctx.dataset.label + ': ' + ctx.raw + ' / 100'; },
+            },
+          },
+        },
+        scales: {
+          r: {
+            beginAtZero: true,
+            max: 100,
+            ticks: { stepSize: 25, font: { size: 10, family: 'Poppins, sans-serif' }, backdropColor: 'transparent' },
+            pointLabels: { font: { size: 11, family: 'Poppins, sans-serif' }, color: '#23394f' },
+            grid: { color: '#e1e9f3' },
+            angleLines: { color: '#e1e9f3' },
+          },
+        },
+      },
+    });
+  }
+})();
+</script>
+
+{% else %}
+{{ empty_state('Pick at least two rooms', 'Go back to your favorites, choose two or more rooms with “Select to Compare”, then hit Compare to see them side by side.', 'columns-3') }}
+<div class="row mt-2">
+  <a class="btn" href="{{ url_for('seeker.favorites') }}">{{ icon('heart', 'icon icon-sm') }} Back to favorites</a>
+  <a class="btn btn-outline" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Browse listings</a>
+</div>
+{% endif %}
+{% endblock %}

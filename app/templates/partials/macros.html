@@ -72,11 +72,14 @@
 {% macro property_card(prop, with_compare=False, score=None, room=None) -%}
 {% set card_room = room or prop.reservable_room or (prop.rooms[0] if prop.rooms else none) %}
 {% set detail_url = url_for('seeker.property_detail', property_id=prop.id, room_id=card_room.id if card_room else none) %}
+{# Each room keeps its own cover image; only fall back to the property gallery
+   when the room has no photos of its own. #}
+{% set card_photo = (card_room.photos[0].url if (card_room and card_room.photos) else prop.primary_photo) %}
 <article class="property-card">
   <div class="property-thumb">
     <a class="thumb-link" href="{{ detail_url }}">
-      {% if prop.primary_photo %}
-        <img src="{{ prop.primary_photo }}" alt="{{ prop.name }}" loading="lazy">
+      {% if card_photo %}
+        <img src="{{ card_photo }}" alt="{{ prop.name }}{% if card_room %} - Room {{ card_room.room_number }}{% endif %}" loading="lazy">
       {% else %}
         <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
       {% endif %}

@@ -137,8 +137,8 @@
         <div class="browse-rail" data-rail>
           {% for entry in props %}
           <div class="browse-rail-card">
-            {# Never show suitability score on the general browse page #}
-            {{ property_card(entry['property'], score=none, room=entry['room']) }}
+            {# Suitability score is a search aid: only shown after a search. #}
+            {{ property_card(entry['property'], score=(entry['score'] if has_searched else none), room=entry['room']) }}
           </div>
           {% endfor %}
         </div>
@@ -149,11 +149,11 @@
     </div>
     {% endfor %}
 
-    {# Show suitability scores only in search results #}
+    {# Suitability scores appear on the cards only for search results #}
     {% if has_searched and groups %}
     <div class="notice notice-info mb-2 row-center wrap mt-2">
       {{ icon('target') }}
-      <span class="grow">Search complete. View each room's detail page to see its suitability score for your preferences.</span>
+      <span class="grow">Search complete. The corner badge on each card shows how well that place matches your preferences.</span>
     </div>
     {% endif %}
 

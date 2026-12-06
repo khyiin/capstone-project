@@ -246,6 +246,29 @@ def _create_first_room(prop: Property, form: PropertyForm) -> Room:
     return room
 
 
+def _copy_property_photos_to_room(prop: Property, room: Room) -> None:
+    """Give the first room of a new property its own copy of the listing photos.
+
+    The onboarding form uploads one photo set for a brand-new property, which is
+    also its first room. Room-level views (seeker cards, room comparison) read
+    ``room.photos``, so seed that room's own gallery from the property photos.
+    """
+    if room.photos:
+        return
+    photos = (
+        PropertyPhoto.query.filter_by(property_id=prop.id)
+        .order_by(PropertyPhoto.sort_order)
+        .all()
+    )
+    for offset, photo in enumerate(photos):
+        db.session.add(RoomPhoto(
+            room_id=room.id,
+            url=photo.url,
+            is_primary=(offset == 0),
+            sort_order=offset,
+        ))
+
+
 def _owned_room(room_id: int) -> Room:
     room = db.session.get(Room, room_id)
     if room is None or room.property_id not in _property_ids():
@@ -368,6 +391,7 @@ def property_form():
             db.session.flush()
             room = _create_first_room(prop, form)
             _save_photos(prop)
+            _copy_property_photos_to_room(prop, room)
             _save_amenities(prop)
             record_activity("create_property", entity_type="property", entity_id=prop.id,
                             description=f"Created property {prop.name} with room {room.room_number}.", commit=False)

@@ -41,10 +41,11 @@
     {% if section.rooms %}
     <div class="grid grid-3 card-body">
       {% for room in section.rooms %}
+      {% set room_photo = room.photos[0].url if room.photos else section.property.primary_photo %}
       <article class="property-card">
         <a class="property-thumb" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">
-          {% if section.property.primary_photo %}
-            <img src="{{ section.property.primary_photo }}" alt="{{ section.property.name }} Room {{ room.room_number }}" loading="lazy">
+          {% if room_photo %}
+            <img src="{{ room_photo }}" alt="{{ section.property.name }} Room {{ room.room_number }}" loading="lazy">
           {% else %}
             <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
           {% endif %}

@@ -1,77 +1,177 @@
 {% extends "layouts/seeker.html" %}
-{% from "partials/macros.html" import icon, favorite_button, empty_state, sample_flag %}
+{% from "partials/macros.html" import icon, badge, favorite_button, empty_state, sample_flag %}
 {% block title %}Favorites - {{ APP_NAME }}{% endblock %}
 {% block page_title %}Favorites{% endblock %}
-{% block page_sub %}<p class="sub">Your saved places. Select two or more to compare them side by side.</p>{% endblock %}
+{% block page_sub %}<p class="sub">Your saved places. Pick two or more rooms to compare them side by side.</p>{% endblock %}
 
 {% block content %}
 {% if properties %}
-<form id="compare-form" method="get" action="{{ url_for('seeker.compare_page') }}"></form>
+<form id="compare-form" method="get" action="{{ url_for('seeker.compare_rooms') }}" hidden></form>
 
 <div class="row-between mb-3 wrap" style="gap:.75rem">
-  <span class="muted">{{ properties | length }} saved listing(s).</span>
+  <span class="muted">{{ properties | length }} saved listing(s) &middot; {{ total_rooms }} room(s).</span>
   <div class="row-center wrap" style="gap:.5rem">
     <span class="muted" id="compare-count-label" style="font-size:.85rem"></span>
-    <button class="btn" type="submit" form="compare-form" id="compare-submit-btn" disabled>
-      {{ icon('columns-3', 'icon icon-sm') }} Compare selected
+    <button class="btn btn-outline" type="button" id="compare-mode-toggle">
+      {{ icon('columns-3', 'icon icon-sm') }} <span id="compare-mode-label">Select to Compare</span>
+    </button>
+    <button class="btn" type="submit" form="compare-form" id="compare-submit-btn" disabled hidden>
+      {{ icon('git-compare', 'icon icon-sm') }} Compare
     </button>
   </div>
 </div>
 
-<div class="grid grid-3">
-  {% for prop in properties %}
-  <article class="property-card fav-compare-card" id="fav-card-{{ prop.id }}">
-    <div class="property-thumb">
-      <a class="thumb-link" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">
-        {% if prop.primary_photo %}
-          <img src="{{ prop.primary_photo }}" alt="{{ prop.name }}" loading="lazy">
-        {% else %}
-          <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
-        {% endif %}
-      </a>
-      <div class="thumb-badges">
-        <span class="badge badge-navy">{{ prop.type_label }}</span>
-        {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
+{# ── Default view: the saved properties ───────────────────────────────── #}
+<div id="favorites-default">
+  <div class="grid grid-3">
+    {% for prop in properties %}
+    <article class="property-card" id="fav-card-{{ prop.id }}">
+      <div class="property-thumb">
+        <a class="thumb-link" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">
+          {% if prop.primary_photo %}
+            <img src="{{ prop.primary_photo }}" alt="{{ prop.name }}" loading="lazy">
+          {% else %}
+            <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
+          {% endif %}
+        </a>
+        <div class="thumb-badges">
+          <span class="badge badge-navy">{{ prop.type_label }}</span>
+          {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
+        </div>
+        {{ favorite_button(prop) }}
       </div>
-      {{ favorite_button(prop) }}
-      <label class="fav-compare-check" title="Select to compare">
-        <input type="checkbox" name="ids" value="{{ prop.id }}" form="compare-form"
-               class="compare-checkbox" onchange="updateCompareState()">
-        <span class="fav-compare-check-box">{{ icon('check', 'icon icon-sm') }}</span>
-      </label>
-    </div>
-    <div class="property-body">
-      <h3 class="property-title"><a href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ prop.name }}</a></h3>
-      <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}</div>
-      <div class="property-price">{{ prop.price_label }} <small>/ month</small></div>
-      <div class="property-meta">
-        <span class="chip chip-sm">{{ icon('door-open', 'icon icon-sm') }} {{ prop.available_room_count }} available</span>
-        {% if prop.total_capacity %}<span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ prop.total_capacity }} slots</span>{% endif %}
+      <div class="property-body">
+        <h3 class="property-title"><a href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ prop.name }}</a></h3>
+        <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}</div>
+        <div class="property-price">{{ prop.price_label }} <small>/ month</small></div>
+        <div class="property-meta">
+          <span class="chip chip-sm">{{ icon('door-open', 'icon icon-sm') }} {{ prop.available_room_count }} available</span>
+          {% if prop.total_capacity %}<span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ prop.total_capacity }} slots</span>{% endif %}
+        </div>
+      </div>
+      <div class="property-actions">
+        <a class="btn btn-outline btn-sm grow" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ icon('eye', 'icon icon-sm') }} View</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</div>
+
+{# ── Compare mode: every room inside the saved properties ─────────────── #}
+<div id="compare-picker" hidden>
+  <div class="notice notice-info mb-2 row-center wrap">
+    {{ icon('info') }}
+    <span class="grow">Pick the rooms you want to weigh against each other. You can choose up to 4 rooms; fill in your <a href="{{ url_for('seeker.preferences') }}">default preference</a> to see match scores.</span>
+  </div>
+  {% for section in sections %}
+    {% if section.rooms %}
+    <div class="compare-group mb-3">
+      <div class="compare-group-head">
+        <h3 class="mb-0">{{ icon('building-2', 'icon icon-sm') }} {{ section.property.name }}</h3>
+        <span class="muted" style="font-size:.82rem">{{ section.property.location_label }} &middot; {{ section.property.type_label }}</span>
+      </div>
+      <div class="grid grid-4">
+        {% for room in section.rooms %}
+        {% set room_photo = room.photos[0].url if room.photos else section.property.primary_photo %}
+        <label class="room-pick" data-room-pick>
+          <input type="checkbox" name="room_ids" value="{{ room.id }}" form="compare-form"
+                 class="compare-checkbox">
+          <span class="room-pick-media">
+            {% if room_photo %}
+              <img src="{{ room_photo }}" alt="Room {{ room.room_number }}" loading="lazy">
+            {% else %}
+              <span class="room-pick-fallback">{{ icon('image', 'icon-lg') }}</span>
+            {% endif %}
+            <span class="room-pick-check">{{ icon('check', 'icon icon-sm') }}</span>
+          </span>
+          <span class="room-pick-body">
+            <span class="room-pick-name">Room {{ room.room_number }}</span>
+            <span class="room-pick-sub">{{ section.property.name }}</span>
+            <span class="room-pick-price">{{ room.monthly_price | peso }} <small>/mo</small></span>
+            <span class="room-pick-meta">{{ icon('users', 'icon icon-sm') }} {{ room.capacity }} cap &middot; {{ room.open_slots }} open</span>
+            <span class="room-pick-tags">
+              {{ badge(room.availability_label, room.availability_tone) }}
+              {% if room.floor %}<span class="chip chip-sm">{{ room.floor }}</span>{% endif %}
+            </span>
+          </span>
+        </label>
+        {% endfor %}
       </div>
     </div>
-    <div class="property-actions">
-      <a class="btn btn-outline btn-sm grow" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ icon('eye', 'icon icon-sm') }} View</a>
-    </div>
-  </article>
+    {% endif %}
   {% endfor %}
+  <div class="row-center wrap">
+    <button class="btn" type="submit" form="compare-form" id="compare-submit-btn-2" disabled>
+      {{ icon('git-compare', 'icon icon-sm') }} Compare selected
+    </button>
+    <button class="btn btn-ghost" type="button" id="compare-mode-cancel">Cancel</button>
+    <span class="muted" id="compare-count-label-2" style="font-size:.85rem"></span>
+  </div>
 </div>
 
 <script>
-function updateCompareState() {
-  var boxes = document.querySelectorAll('.compare-checkbox:checked');
-  var btn = document.getElementById('compare-submit-btn');
-  var label = document.getElementById('compare-count-label');
-  var count = boxes.length;
-  btn.disabled = count < 2;
-  label.textContent = count > 0 ? count + ' selected' : '';
-  document.querySelectorAll('.fav-compare-card').forEach(function(card) {
-    card.classList.remove('compare-selected');
+(function () {
+  var MAX = 4;
+
+  function updateCompareState() {
+    var boxes = document.querySelectorAll('.compare-checkbox:checked');
+    var count = boxes.length;
+    var disabled = count < 2;
+    var text = count > 0 ? count + ' selected' : '';
+    ['compare-submit-btn', 'compare-submit-btn-2'].forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (btn) btn.disabled = disabled;
+    });
+    ['compare-count-label', 'compare-count-label-2'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = text;
+    });
+    document.querySelectorAll('[data-room-pick]').forEach(function (tile) {
+      var box = tile.querySelector('.compare-checkbox');
+      tile.classList.toggle('compare-selected', !!(box && box.checked));
+    });
+    var submit = document.getElementById('compare-submit-btn');
+    if (submit) submit.hidden = count === 0;
+  }
+
+  function setMode(on) {
+    var picker = document.getElementById('compare-picker');
+    var def = document.getElementById('favorites-default');
+    var label = document.getElementById('compare-mode-label');
+    var toggle = document.getElementById('compare-mode-toggle');
+    if (!picker || !def) return;
+    picker.hidden = !on;
+    def.hidden = on;
+    if (label) label.textContent = on ? 'Exit compare' : 'Select to Compare';
+    if (toggle) {
+      toggle.classList.toggle('btn-outline', !on);
+      toggle.classList.toggle('btn', on);
+    }
+    if (!on) {
+      document.querySelectorAll('.compare-checkbox:checked').forEach(function (b) { b.checked = false; });
+      updateCompareState();
+    }
+  }
+
+  document.getElementById('compare-mode-toggle').addEventListener('click', function () {
+    var picker = document.getElementById('compare-picker');
+    setMode(picker.hidden);
   });
-  boxes.forEach(function(box) {
-    var card = document.getElementById('fav-card-' + box.value);
-    if (card) card.classList.add('compare-selected');
+  var cancel = document.getElementById('compare-mode-cancel');
+  if (cancel) cancel.addEventListener('click', function () { setMode(false); });
+
+  document.querySelectorAll('.compare-checkbox').forEach(function (box) {
+    box.addEventListener('change', function () {
+      if (box.checked && document.querySelectorAll('.compare-checkbox:checked').length > MAX) {
+        box.checked = false;
+        window.alert('You can compare up to ' + MAX + ' rooms at a time.');
+      }
+      updateCompareState();
+    });
   });
-}
+
+  updateCompareState();
+})();
 </script>
 
 {% else %}

@@ -170,8 +170,19 @@ def _browse(args, user) -> dict:
     if atype in C.ACCOMMODATION_TYPES:
         query = query.filter(Property.accommodation_type == atype)
 
+    # A "search" is an explicit user action (keyword or any filter). The saved
+    # default preference only refines *search* results; the plain browse view
+    # always shows every published listing, so newly added properties and rooms
+    # appear immediately. Suitability scores are likewise a search-time aid.
+    has_searched = bool(
+        q or barangay or atype
+        or args.get("min_price") or args.get("max_price")
+        or args.get("room_capacity") or destination_id
+        or args.get("max_distance_km")
+    )
+
     destination = db.session.get(Destination, destination_id) if destination_id else None
-    pref = None if ignore_pref else _preference(user)
+    pref = _preference(user) if (has_searched and not ignore_pref) else None
     if pref is not None and not pref.is_complete:
         pref = None
 
@@ -229,16 +240,6 @@ def _browse(args, user) -> dict:
         "max_distance_km": args.get("max_distance_km") or "",
     }
 
-    # True when the user has explicitly submitted a search/filter — used to
-    # decide whether to show suitability scores and the preference notice.
-    # Accommodation type selection counts as a search action.
-    has_searched = bool(
-        q or barangay or atype
-        or args.get("min_price") or args.get("max_price")
-        or args.get("room_capacity") or destination_id
-        or args.get("max_distance_km")
-    )
-
     return {
         "groups": groups,
         "filters": filters,
@@ -280,7 +281,18 @@ def favorites():
         props = [f.listing for f in current_user.favorites.all()]
         props = [p for p in props if p is not None and p.is_active]
         props.sort(key=lambda p: ((p.barangay or "").lower(), (p.name or "").lower()))
-        return render_template("seeker/favorites.html", properties=props)
+        # Every room inside a saved property can be picked for the side-by-side
+        # room comparison, so hand the template the grouped rooms as well.
+        sections = []
+        for prop in props:
+            rooms = sorted(prop.rooms, key=lambda r: (r.room_number or "").lower())
+            sections.append({"property": prop, "rooms": rooms})
+        return render_template(
+            "seeker/favorites.html",
+            properties=props,
+            sections=sections,
+            total_rooms=sum(len(s["rooms"]) for s in sections),
+        )
 
     saved = [int(pid) for pid in (session.get("guest_favorites") or [])]
     props = [p for pid in saved if (p := db.session.get(Property, pid)) and p.is_active]
@@ -374,6 +386,67 @@ def compare_page():
 
     return render_template(
         "seeker/compare.html",
+        layout="layouts/seeker.html",
+        items=items,
+        all_amenities=all_amenities,
+        pref=pref,
+    )
+
+
+@seeker_bp.route("/compare-rooms")
+@seeker_required
+def compare_rooms():
+    """Side-by-side comparison of individual rooms drawn from the seeker's
+    saved favorites. Every figure shown is read straight from the database."""
+    # The compare form posts one ``room_ids`` param per checked box (and the
+    # "Remove" links pass a comma-separated value), so read every value.
+    raw_values = request.args.getlist("room_ids") or [request.args.get("room_ids", "")]
+    ids: list[int] = []
+    for raw in raw_values:
+        for token in str(raw).split(","):
+            value = _to_int(token.strip())
+            if value and value not in ids:
+                ids.append(value)
+    ids = ids[:4]
+
+    # Only rooms that live inside the seeker's own favorited properties may be
+    # compared — never trust room ids coming from the client.
+    favorite_property_ids = {f.property_id for f in current_user.favorites.all()}
+
+    pref = _preference(current_user)
+    if pref is not None and not pref.is_complete:
+        pref = None
+
+    items = []
+    for room_id in ids:
+        room = db.session.get(Room, room_id)
+        if room is None or room.property_id not in favorite_property_ids:
+            continue
+        prop = room.listing
+        if prop is None or not prop.is_active:
+            continue
+        photo = room.photos[0].url if room.photos else prop.primary_photo
+        items.append({
+            "property": prop,
+            "room": room,
+            "photo": photo,
+            "price": float(room.monthly_price or 0),
+            "capacity": room.capacity,
+            "open_slots": room.open_slots,
+            "floor": room.floor,
+            "availability": room.availability_label,
+            "amenities": sorted(a.name for a in prop.amenities),
+            "amenity_icons": {a.name: (a.icon or "check") for a in prop.amenities},
+            "policy_allowed": prop.policy_allowed,
+            "policy_restricted": prop.policy_restricted,
+            "description": (room.description or prop.description or "").strip(),
+            "score": evaluate_suitability(prop, pref) if pref is not None else None,
+        })
+
+    all_amenities = sorted({name for item in items for name in item["amenities"]})
+
+    return render_template(
+        "seeker/compare_rooms.html",
         layout="layouts/seeker.html",
         items=items,
         all_amenities=all_amenities,
