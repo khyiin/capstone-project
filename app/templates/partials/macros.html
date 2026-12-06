@@ -75,15 +75,17 @@
 {# Each room keeps its own cover image; only fall back to the property gallery
    when the room has no photos of its own. #}
 {% set card_photo = (card_room.photos[0].url if (card_room and card_room.photos) else prop.primary_photo) %}
-<article class="property-card">
+<article class="property-card is-clickable">
+  {# The whole card opens the room's detail page. This stretched link sits
+     behind the favourite and compare controls so they stay clickable. #}
+  <a class="card-stretch-link" href="{{ detail_url }}"
+     aria-label="View {{ prop.name }}{% if card_room %} Room {{ card_room.room_number }}{% endif %} details"></a>
   <div class="property-thumb">
-    <a class="thumb-link" href="{{ detail_url }}">
-      {% if card_photo %}
-        <img src="{{ card_photo }}" alt="{{ prop.name }}{% if card_room %} - Room {{ card_room.room_number }}{% endif %}" loading="lazy">
-      {% else %}
-        <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
-      {% endif %}
-    </a>
+    {% if card_photo %}
+      <img src="{{ card_photo }}" alt="{{ prop.name }}{% if card_room %} - Room {{ card_room.room_number }}{% endif %}" loading="lazy">
+    {% else %}
+      <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
+    {% endif %}
     <div class="thumb-badges">
       <span class="badge badge-navy">{{ prop.type_label }}</span>
       {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
@@ -92,9 +94,7 @@
     {% if score %}<div class="thumb-score">{{ score_ring(score, 'sm') }}</div>{% endif %}
   </div>
   <div class="property-body">
-    <h3 class="property-title">
-      <a href="{{ detail_url }}">{{ prop.name }}</a>
-    </h3>
+    <h3 class="property-title">{{ prop.name }}</h3>
     {% if card_room %}<div class="strong" style="font-size:.88rem">Room {{ card_room.room_number }}</div>{% endif %}
     <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}</div>
     <div class="property-price">{{ card_room.monthly_price | peso if card_room else prop.price_label }} <small>/ month</small></div>
@@ -107,15 +107,14 @@
       {% endif %}
     </div>
   </div>
+  {% if with_compare %}
   <div class="property-actions">
-    <a class="btn btn-outline btn-sm grow" href="{{ detail_url }}">{{ icon('eye', 'icon icon-sm') }} View room</a>
-    {% if with_compare %}
     <label class="compare-toggle">
       <input type="checkbox" name="ids" value="{{ prop.id }}">
       <span>Compare</span>
     </label>
-    {% endif %}
   </div>
+  {% endif %}
 </article>
 {%- endmacro %}
 

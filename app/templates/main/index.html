@@ -15,7 +15,7 @@
       <p class="hero-tag">Your Space. Your Comfort. Your Choice.</p>
       <p class="hero-lede">Discover comfortable and affordable accommodations in Minglanilla. Explore different places, compare your options, and find a space that fits your needs and budget.</p>
       <div class="hero-cta">
-        <a class="btn btn-lg hero-btn-primary" href="{{ url_for('auth.login') }}">{{ icon('sparkles', 'icon') }} Get started</a>
+        <a class="btn btn-lg hero-btn-primary" href="{{ url_for('auth.login', form=1) }}">{{ icon('sparkles', 'icon') }} Get started</a>
         <a class="btn btn-lg hero-btn-ghost" href="{{ url_for('main.index') }}#discover">{{ icon('search', 'icon') }} Discover places</a>
       </div>
     </div>

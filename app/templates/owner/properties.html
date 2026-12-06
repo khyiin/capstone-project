@@ -39,33 +39,46 @@
       </a>
     </div>
     {% if section.rooms %}
-    <div class="grid grid-3 card-body">
-      {% for room in section.rooms %}
-      {% set room_photo = room.photos[0].url if room.photos else section.property.primary_photo %}
-      <article class="property-card">
-        <a class="property-thumb" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">
-          {% if room_photo %}
-            <img src="{{ room_photo }}" alt="{{ section.property.name }} Room {{ room.room_number }}" loading="lazy">
-          {% else %}
-            <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
-          {% endif %}
-        </a>
-        <div class="property-body">
-          <h3 class="property-title"><a href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">Room {{ room.room_number }}</a></h3>
-          <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ section.property.location_label }}</div>
-          <div class="property-price">{{ room.monthly_price | peso }} <small>/ month</small></div>
-          <div class="property-meta">
-            <span class="chip chip-sm">{{ room.floor or 'Floor not specified' }}</span>
-            <span class="chip chip-sm">{{ room.open_slots }} / {{ room.capacity }} slots</span>
-            {{ badge(room.availability_label, room.availability_tone) }}
+    <div class="card-body">
+      {# Horizontal rail with arrow navigation; no drag scrollbar #}
+      <div class="browse-rail-wrap" data-rail-wrap>
+        <button class="rail-nav rail-prev" type="button" data-rail-prev aria-label="Scroll left">
+          {{ icon('chevron-left', 'icon') }}
+        </button>
+        <div class="browse-rail" data-rail>
+          {% for room in section.rooms %}
+          {% set room_photo = room.photos[0].url if room.photos else section.property.primary_photo %}
+          <div class="browse-rail-card">
+            <article class="property-card">
+              <a class="property-thumb" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">
+                {% if room_photo %}
+                  <img src="{{ room_photo }}" alt="{{ section.property.name }} Room {{ room.room_number }}" loading="lazy">
+                {% else %}
+                  <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
+                {% endif %}
+              </a>
+              <div class="property-body">
+                <h3 class="property-title"><a href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">Room {{ room.room_number }}</a></h3>
+                <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ section.property.location_label }}</div>
+                <div class="property-price">{{ room.monthly_price | peso }} <small>/ month</small></div>
+                <div class="property-meta">
+                  <span class="chip chip-sm">{{ room.floor or 'Floor not specified' }}</span>
+                  <span class="chip chip-sm">{{ room.open_slots }} / {{ room.capacity }} slots</span>
+                  {{ badge(room.availability_label, room.availability_tone) }}
+                </div>
+              </div>
+              <div class="property-actions">
+                <a class="btn btn-outline btn-sm grow" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">{{ icon('eye', 'icon icon-sm') }} Property</a>
+                <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.room_edit', room_id=room.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit room</a>
+              </div>
+            </article>
           </div>
+          {% endfor %}
         </div>
-        <div class="property-actions">
-          <a class="btn btn-outline btn-sm grow" href="{{ url_for('owner.property_detail', property_id=section.property.id) }}">{{ icon('eye', 'icon icon-sm') }} Property</a>
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.room_edit', room_id=room.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit room</a>
-        </div>
-      </article>
-      {% endfor %}
+        <button class="rail-nav rail-next" type="button" data-rail-next aria-label="Scroll right">
+          {{ icon('chevron-right', 'icon') }}
+        </button>
+      </div>
     </div>
     {% else %}
     <div class="card-body">

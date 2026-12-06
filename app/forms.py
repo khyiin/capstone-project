@@ -142,19 +142,21 @@ class PasswordChangeForm(FlaskForm):
 # Owner
 # ---------------------------------------------------------------------------
 class PropertyForm(FlaskForm):
+    """Shared property-level details only.
+
+    Individual room fields (room number, floor, capacity, price, room photos)
+    belong to ``RoomForm`` and are managed from the room management section.
+    """
+
     name = StringField("Property name", validators=[DataRequired(), Length(max=160)])
     accommodation_type = SelectField("Accommodation type", choices=list(C.ACCOMMODATION_TYPE_LABELS.items()),
                                      validators=[DataRequired()])
-    room_number = StringField("Room number", validators=[Optional(), Length(max=30)])
-    floor = StringField("Floor", validators=[Optional(), Length(max=30)])
-    capacity = IntegerField("Room capacity (occupants)", validators=[Optional(), NumberRange(min=1, max=30)], default=1)
     description = TextAreaField("Description", validators=[Optional(), Length(max=3000)])
     address_line = StringField("Street / address", validators=[Optional(), Length(max=190)])
     barangay = SelectField("Barangay", choices=[(b, b) for b in C.BARANGAYS], validators=[DataRequired()])
     # Coordinates are set by clicking the map picker, not typed by hand.
     latitude = HiddenField("Latitude")
     longitude = HiddenField("Longitude")
-    monthly_price = DecimalField("Monthly price", validators=[Optional(), NumberRange(min=0)], places=2)
     is_active = BooleanField("Published (visible to seekers)", default=True)
 
 

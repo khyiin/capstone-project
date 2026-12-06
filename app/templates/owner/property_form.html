@@ -4,7 +4,7 @@
 {% block title %}{{ 'Edit property' if editing else 'New property' }} - {{ APP_NAME }}{% endblock %}
 {% block topbar_title %}{{ 'Edit property' if editing else 'New property' }}{% endblock %}
 {% block page_title %}{{ 'Edit property' if editing else 'Create a property' }}{% endblock %}
-{% block page_sub %}<p class="sub">{{ 'Update details shared by every room in this property.' if editing else 'Create one property container and its first room. Additional rooms will be added inside this same property.' }}</p>{% endblock %}
+{% block page_sub %}<p class="sub">{{ 'Update details shared by every room in this property.' if editing else 'Create the shared property container. You will add its rooms (with their own photos, prices and capacity) right after.' }}</p>{% endblock %}
 {% block page_actions %}
   {% if editing %}<a class="btn btn-outline" href="{{ url_for('owner.property_detail', property_id=prop.id) }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to listing</a>{% endif %}
   <a class="btn btn-ghost" href="{{ url_for('owner.properties') }}">All listings</a>
@@ -15,7 +15,7 @@
 {% endblock %}
 
 {% block content %}
-<form method="post" enctype="multipart/form-data" action="{{ url_for('owner.property_edit', property_id=prop.id) if editing else url_for('owner.property_form') }}">
+<form method="post" action="{{ url_for('owner.property_edit', property_id=prop.id) if editing else url_for('owner.property_form') }}">
   {{ form.hidden_tag() }}
 
   <div class="card mb-3">
@@ -28,21 +28,6 @@
       {{ render_field(form.address_line, placeholder='Street / purok (optional)') }}
     </div>
   </div>
-
-  {% if not editing %}
-  <div class="card mb-3">
-    <div class="card-header"><h3>{{ icon('door-open', 'icon') }} First room</h3></div>
-    <div class="card-body">
-      <div class="grid grid-3">
-        {{ render_field(form.room_number, placeholder='e.g. 201') }}
-        {{ render_field(form.floor, placeholder='e.g. 2nd floor') }}
-        {{ render_field(form.capacity) }}
-      </div>
-      {{ render_field(form.monthly_price, placeholder='e.g. 1800') }}
-      <div class="help">This creates the first reservable room inside the property container. You can add more rooms with their own details afterwards.</div>
-    </div>
-  </div>
-  {% endif %}
 
   <div class="card mb-3">
     <div class="card-header"><h3>{{ icon('map-pin', 'icon') }} Location on the map</h3></div>
@@ -92,29 +77,6 @@
         {% endfor %}
       </div>
       {% endfor %}
-    </div>
-  </div>
-
-  <div class="card mb-3">
-    <div class="card-header"><h3>{{ icon('image', 'icon') }} Photos</h3></div>
-    <div class="card-body">
-      {% if prop and prop.photos %}
-      <div class="section-title">Current photos</div>
-      <div class="photo-manage-grid mb-2">
-        {% for photo in prop.photos %}
-        <label class="photo-manage">
-          <img src="{{ photo.url }}" alt="">
-          {% if photo.is_primary %}<span class="photo-manage-cover">Cover</span>{% endif %}
-          <span class="photo-manage-remove"><input type="checkbox" name="remove_photo" value="{{ photo.id }}"> Remove</span>
-        </label>
-        {% endfor %}
-      </div>
-      {% endif %}
-      <div class="field">
-        <label class="label" for="photos">Upload photos</label>
-        <input class="input" id="photos" name="photos" type="file" accept="image/*" multiple>
-        <div class="help">Choose up to 8 photos (PNG, JPG, JPEG or WEBP). The first photo becomes the cover image.</div>
-      </div>
     </div>
   </div>
 

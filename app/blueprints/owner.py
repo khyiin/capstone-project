@@ -47,7 +47,6 @@ from ..models import (
     PaymentTransaction,
     Property,
     PropertyAmenity,
-    PropertyPhoto,
     PropertyStaff,
     RentalAgreement,
     Reservation,
@@ -229,46 +228,6 @@ def _save_property_form(form: PropertyForm, prop: Property) -> None:
             setattr(prop, second, False)
 
 
-def _create_first_room(prop: Property, form: PropertyForm) -> Room:
-    """Create the initial reservable room inside a new property container."""
-    room = Room(
-        listing=prop,
-        room_number=form.room_number.data.strip(),
-        floor=(form.floor.data or "").strip() or None,
-        capacity=form.capacity.data,
-        monthly_price=form.monthly_price.data,
-        status=C.ROOM_STATUS_AVAILABLE,
-    )
-    prop.floor = room.floor
-    prop.capacity = room.capacity
-    prop.monthly_price = room.monthly_price
-    db.session.add(room)
-    return room
-
-
-def _copy_property_photos_to_room(prop: Property, room: Room) -> None:
-    """Give the first room of a new property its own copy of the listing photos.
-
-    The onboarding form uploads one photo set for a brand-new property, which is
-    also its first room. Room-level views (seeker cards, room comparison) read
-    ``room.photos``, so seed that room's own gallery from the property photos.
-    """
-    if room.photos:
-        return
-    photos = (
-        PropertyPhoto.query.filter_by(property_id=prop.id)
-        .order_by(PropertyPhoto.sort_order)
-        .all()
-    )
-    for offset, photo in enumerate(photos):
-        db.session.add(RoomPhoto(
-            room_id=room.id,
-            url=photo.url,
-            is_primary=(offset == 0),
-            sort_order=offset,
-        ))
-
-
 def _owned_room(room_id: int) -> Room:
     room = db.session.get(Room, room_id)
     if room is None or room.property_id not in _property_ids():
@@ -334,35 +293,6 @@ def _store_upload(storage) -> str | None:
     return f"/static/uploads/{unique}"
 
 
-def _save_photos(prop: Property) -> None:
-    """Rebuild the listing gallery from uploaded files (max 8)."""
-    remove_ids = set(request.form.getlist("remove_photo", type=int))
-    for photo in list(prop.photos):
-        if photo.id in remove_ids:
-            db.session.delete(photo)
-    db.session.flush()
-
-    start = PropertyPhoto.query.filter_by(property_id=prop.id).count()
-    remaining = max(0, 8 - start)
-    new_urls = []
-    for storage in request.files.getlist("photos")[:remaining]:
-        if not storage or not storage.filename:
-            continue
-        url = _store_upload(storage)
-        if url:
-            new_urls.append(url)
-
-    for offset, url in enumerate(new_urls):
-        db.session.add(
-            PropertyPhoto(
-                property_id=prop.id,
-                url=url,
-                is_primary=(start == 0 and offset == 0),
-                sort_order=start + offset,
-            )
-        )
-
-
 def _save_amenities(prop: Property) -> None:
     amenity_ids = request.form.getlist("amenities", type=int)
     for link in list(prop.amenity_links):
@@ -379,28 +309,17 @@ def property_form():
                     postal_code=C.POSTAL_CODE, is_sample=False)
     form = PropertyForm()
     if form.validate_on_submit():
-        if not (form.room_number.data or "").strip():
-            form.room_number.errors.append("Enter a room number.")
-        if form.capacity.data is None:
-            form.capacity.errors.append("Enter the room capacity.")
-        if form.monthly_price.data is None:
-            form.monthly_price.errors.append("Enter the room's monthly price.")
-        if not form.room_number.errors and not form.capacity.errors and not form.monthly_price.errors:
-            _save_property_form(form, prop)
-            db.session.add(prop)
-            db.session.flush()
-            room = _create_first_room(prop, form)
-            _save_photos(prop)
-            _copy_property_photos_to_room(prop, room)
-            _save_amenities(prop)
-            record_activity("create_property", entity_type="property", entity_id=prop.id,
-                            description=f"Created property {prop.name} with room {room.room_number}.", commit=False)
-            db.session.commit()
-            if prop.is_active:
-                broadcast_listing(prop)
-                broadcast_room_available(prop, room)
-            flash(f"Property created with Room {room.room_number}.", "success")
-            return redirect(url_for("owner.property_detail", property_id=prop.id))
+        _save_property_form(form, prop)
+        db.session.add(prop)
+        db.session.flush()
+        _save_amenities(prop)
+        record_activity("create_property", entity_type="property", entity_id=prop.id,
+                        description=f"Created property {prop.name}.", commit=False)
+        db.session.commit()
+        if prop.is_active:
+            broadcast_listing(prop)
+        flash("Property created. Add its rooms to start receiving reservations.", "success")
+        return redirect(url_for("owner.property_detail", property_id=prop.id))
 
     amenities = Amenity.query.order_by(Amenity.category, Amenity.name).all()
     grouped: dict[str, list] = {}
@@ -425,7 +344,6 @@ def property_edit(property_id):
     if form.validate_on_submit():
         was_active = prop.is_active
         _save_property_form(form, prop)
-        _save_photos(prop)
         _save_amenities(prop)
         record_activity("update_property", entity_type="property", entity_id=prop.id,
                         description=f"Updated property details for {prop.name}.", commit=False)

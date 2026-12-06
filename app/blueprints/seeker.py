@@ -49,6 +49,7 @@ from ..models import (
     Property,
     RentalAgreement,
     Reservation,
+    Review,
     Room,
     TenantPreference,
     TenantPreferredAmenity,
@@ -57,7 +58,7 @@ from ..models import (
 from ..security import seeker_required
 from ..services.audit import notify, record_activity
 from ..services.geo import haversine_km, travel_label
-from ..services.matching import evaluate as evaluate_suitability
+from ..services.matching import build_criteria, evaluate as evaluate_suitability
 from ..services.paymongo import PayMongoClient, PayMongoError
 
 seeker_bp = Blueprint("seeker", __name__, url_prefix="/seeker")
@@ -137,21 +138,15 @@ def _distance_rows(prop, pref, limit: int = 6) -> list[dict]:
     return rows[:limit]
 
 
-def _matches_preference(prop, pref) -> bool:
-    """Apply only the seeker's saved facility and policy requirements."""
-    if pref is None:
-        return True
-    amenity_ids = pref.amenity_ids
-    if amenity_ids and not amenity_ids.issubset({a.id for a in prop.amenities}):
-        return False
-    policies = pref.policy_names & POLICY_KEYS
-    if policies and not all(bool(getattr(prop, flag, False)) for flag in policies):
-        return False
-    return True
-
-
 def _browse(args, user) -> dict:
-    """Build the grouped listing view shared by the overview and search pages."""
+    """Build the grouped listing view shared by the overview and search pages.
+
+    Two signals drive the suitability score: the seeker's **saved default
+    preference** and the **filters selected for the current search**. They are
+    merged by :func:`build_criteria`; the saved preference never hides a
+    listing on its own, so a seeker who only filters by location or budget
+    still gets meaningful results.
+    """
     destinations = Destination.query.filter_by(is_active=True).order_by(Destination.name).all()
 
     q = (args.get("q") or "").strip()
@@ -182,9 +177,20 @@ def _browse(args, user) -> dict:
     )
 
     destination = db.session.get(Destination, destination_id) if destination_id else None
+
+    # Saved preferences are default recommendations, not requirements: combine
+    # them with the current search filters to build a single matching profile.
     pref = _preference(user) if (has_searched and not ignore_pref) else None
-    if pref is not None and not pref.is_complete:
-        pref = None
+    criteria = None
+    if has_searched:
+        criteria = build_criteria(pref, {
+            "min_price": args.get("min_price"),
+            "max_price": args.get("max_price"),
+            "accommodation_type": atype,
+            "barangay": barangay,
+            "destination": destination,
+            "room_capacity": capacity,
+        })
 
     entries: list[dict] = []
     for prop in query.all():
@@ -192,8 +198,6 @@ def _browse(args, user) -> dict:
             dist = haversine_km(prop.coords(), destination.coords())
             if max_km is not None and dist > max_km:
                 continue
-        if not _matches_preference(prop, pref):
-            continue
         property_search = " ".join((
             prop.name or "",
             prop.description or "",
@@ -216,7 +220,7 @@ def _browse(args, user) -> dict:
             entries.append({
                 "property": prop,
                 "room": room,
-                "score": evaluate_suitability(prop, pref) if pref is not None else None,
+                "score": evaluate_suitability(prop, criteria) if criteria is not None else None,
             })
 
     entries.sort(key=lambda item: (
@@ -240,6 +244,13 @@ def _browse(args, user) -> dict:
         "max_distance_km": args.get("max_distance_km") or "",
     }
 
+    # Top recommendations: the strongest matches, ranked highest score first.
+    top_recommendations = sorted(
+        (entry for entry in entries if entry["score"]),
+        key=lambda entry: entry["score"].percentage,
+        reverse=True,
+    )[:4]
+
     return {
         "groups": groups,
         "filters": filters,
@@ -249,6 +260,7 @@ def _browse(args, user) -> dict:
         "pref": pref,
         "ignore_pref": ignore_pref,
         "has_searched": has_searched,
+        "top_recommendations": top_recommendations,
         "scores": {entry["room"].id: entry["score"] for entry in entries if entry["score"]},
     }
 
@@ -354,8 +366,6 @@ def compare_page():
     properties = [p for p in properties if p is not None and p.is_active]
 
     pref = _preference(current_user)
-    if pref is not None and not pref.is_complete:
-        pref = None
 
     items = []
     for prop in properties:
@@ -414,8 +424,7 @@ def compare_rooms():
     favorite_property_ids = {f.property_id for f in current_user.favorites.all()}
 
     pref = _preference(current_user)
-    if pref is not None and not pref.is_complete:
-        pref = None
+    criteria = build_criteria(pref) if pref is not None else None
 
     items = []
     for room_id in ids:
@@ -440,7 +449,7 @@ def compare_rooms():
             "policy_allowed": prop.policy_allowed,
             "policy_restricted": prop.policy_restricted,
             "description": (room.description or prop.description or "").strip(),
-            "score": evaluate_suitability(prop, pref) if pref is not None else None,
+            "score": evaluate_suitability(prop, criteria) if criteria is not None else None,
         })
 
     all_amenities = sorted({name for item in items for name in item["amenities"]})
@@ -472,10 +481,9 @@ def property_detail(property_id, room_id):
         room = prop.reservable_room or next(iter(prop.rooms), None)
 
     pref = _preference(current_user) if (current_user.is_authenticated and current_user.is_seeker) else None
-    if pref is not None and not pref.is_complete:
-        pref = None
+    criteria = build_criteria(pref) if pref is not None else None
     available_rooms = [r for r in prop.rooms if r.is_reservable]
-    score = evaluate_suitability(prop, pref) if pref is not None and room else None
+    score = evaluate_suitability(prop, criteria) if criteria is not None and room else None
 
     form = ReservationForm()
     if room and room.capacity:
@@ -488,9 +496,18 @@ def property_detail(property_id, room_id):
         key=lambda sibling: sibling.room_number.lower(),
     )
     other_room_scores = {
-        item.id: evaluate_suitability(prop, pref)
+        item.id: evaluate_suitability(prop, criteria)
         for item in other_rooms
-    } if pref is not None else {}
+    } if criteria is not None else {}
+
+    # Reviews come only from real submissions by tenants who rented here; the
+    # template shows a "No reviews yet" state until one exists.
+    reviews = (
+        Review.query.filter_by(property_id=prop.id, status=C.REVIEW_PUBLISHED)
+        .order_by(Review.created_at.desc())
+        .all()
+    )
+    review_average = round(sum(r.rating for r in reviews) / len(reviews), 1) if reviews else None
 
     similar = (
         Property.query.filter(Property.id != prop.id, Property.is_active.is_(True))
@@ -521,6 +538,9 @@ def property_detail(property_id, room_id):
         distances=_distance_rows(prop, pref),
         already_reserved=already_reserved,
         score=score,
+        reviews=reviews,
+        review_average=review_average,
+        owner=prop.owner,
         maps_enabled=bool(current_app.config.get("GOOGLE_MAPS_API_KEY")),
     )
 

@@ -51,7 +51,9 @@ def _safe_next(target: str | None) -> str | None:
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
-    if current_user.is_authenticated:
+    # The landing "Get started" button links here with ?form=1 so a visitor is
+    # always shown the login form, even if a session is already active.
+    if current_user.is_authenticated and request.args.get("form") != "1":
         return redirect(url_for(current_user.dashboard_endpoint))
 
     form = LoginForm()

@@ -47,7 +47,6 @@
       <span class="discover-search-icon">{{ icon('search') }}</span>
       <input class="input discover-search-input" type="search" name="q" value="{{ filters.q }}"
              placeholder="Search by name, barangay, or landmark...">
-      <input type="hidden" name="accommodation_type" value="{{ filters.accommodation_type }}">
       <button class="btn discover-search-go" type="submit">{{ icon('search', 'icon icon-sm') }} <span class="nowrap">Search</span></button>
       <button class="btn btn-outline discover-search-toggle" type="button" data-filter-toggle aria-expanded="false">
         {{ icon('sliders-horizontal', 'icon icon-sm') }} <span class="nowrap">Filters{% if filters.barangay or filters.min_price or filters.max_price or filters.room_capacity or filters.destination_id %} (active){% endif %}</span>
@@ -56,6 +55,15 @@
 
     <div class="discover-search-extra" data-filter-panel hidden>
       <div class="grid grid-3">
+        <div class="field">
+          <label class="label" for="f-type">Accommodation type</label>
+          <select class="select" id="f-type" name="accommodation_type">
+            <option value="">All types</option>
+            {% for value, label in C.ACCOMMODATION_TYPE_LABELS.items() %}
+            <option value="{{ value }}" {{ 'selected' if filters.accommodation_type == value }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
         <div class="field">
           <label class="label" for="f-barangay">Barangay</label>
           <select class="select" id="f-barangay" name="barangay">
@@ -67,6 +75,8 @@
           <label class="label" for="f-capacity">Room capacity (occupants)</label>
           <input class="input" id="f-capacity" name="room_capacity" type="number" min="1" max="20" value="{{ filters.room_capacity }}" placeholder="Any">
         </div>
+      </div>
+      <div class="grid grid-3">
         <div class="field">
           <label class="label" for="f-dest">Near a place <span class="muted">(optional)</span></label>
           <select class="select" id="f-dest" name="destination_id">
@@ -74,8 +84,6 @@
             {% for d in destinations %}<option value="{{ d.id }}" {{ 'selected' if filters.destination_id == d.id }}>{{ d.name }} ({{ d.barangay }})</option>{% endfor %}
           </select>
         </div>
-      </div>
-      <div class="grid grid-3">
         <div class="field">
           <label class="label" for="f-min">Minimum budget (PHP)</label>
           <input class="input" id="f-min" name="min_price" type="number" min="0" step="100" value="{{ filters.min_price }}" placeholder="e.g. 1000">
@@ -84,13 +92,15 @@
           <label class="label" for="f-max">Maximum budget (PHP)</label>
           <input class="input" id="f-max" name="max_price" type="number" min="0" step="100" value="{{ filters.max_price }}" placeholder="e.g. 3000">
         </div>
-        {% if filters.destination_id %}
+      </div>
+      {% if filters.destination_id %}
+      <div class="grid grid-3">
         <div class="field">
           <label class="label" for="f-km">Within distance (km)</label>
           <input class="input" id="f-km" name="max_distance_km" type="number" min="0.5" max="25" step="0.5" value="{{ filters.max_distance_km }}" placeholder="e.g. 2">
         </div>
-        {% endif %}
       </div>
+      {% endif %}
       <div class="row wrap">
         <button class="btn" type="submit">{{ icon('search', 'icon icon-sm') }} Apply filters</button>
         <a class="btn btn-ghost" href="{{ url_for('seeker.search') }}">Reset</a>
@@ -110,10 +120,25 @@
   {% if pref and has_searched and groups %}
   <div class="notice mb-2 row-center wrap">
     {{ icon('sliders-horizontal') }}
-    <span class="grow">These results include your default preference (facilities and rules &amp; policy).</span>
+    <span class="grow">Scores combine your saved default preference (facilities and rules) with the filters you chose now.</span>
     <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.preferences') }}">Edit</a>
     <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.search', q=filters.q or none, barangay=filters.barangay or none, accommodation_type=filters.accommodation_type or none, ignore_pref=1) }}">Ignore for this search</a>
   </div>
+  {% endif %}
+
+  {% if has_searched and top_recommendations %}
+  {# Top Recommendations: the strongest matches, ranked highest score first #}
+  <section class="browse-group">
+    <div class="browse-group-head">
+      <h2>{{ icon('sparkles', 'icon') }} Top recommendations</h2>
+      <span class="muted" style="font-size:.85rem">Best {{ top_recommendations | length }} match(es) for your search</span>
+    </div>
+    <div class="grid grid-3">
+      {% for entry in top_recommendations %}
+      {{ property_card(entry['property'], score=entry['score'], room=entry['room']) }}
+      {% endfor %}
+    </div>
+  </section>
   {% endif %}
 
   {% if groups %}
@@ -153,7 +178,7 @@
     {% if has_searched and groups %}
     <div class="notice notice-info mb-2 row-center wrap mt-2">
       {{ icon('target') }}
-      <span class="grow">Search complete. The corner badge on each card shows how well that place matches your preferences.</span>
+      <span class="grow">Search complete. The corner badge on each card shows how well that place matches your saved preferences and search filters.</span>
     </div>
     {% endif %}
 
@@ -163,19 +188,4 @@
     {{ empty_state('No accommodations listed yet', 'There are no active listings yet. Check back soon.', 'building-2') }}
   {% endif %}
 </div>
-
-<script>
-// Rail navigation — left/right arrow buttons scroll the card rail
-document.querySelectorAll('[data-rail-wrap]').forEach(function(wrap) {
-  var rail = wrap.querySelector('[data-rail]');
-  var prev = wrap.querySelector('[data-rail-prev]');
-  var next = wrap.querySelector('[data-rail-next]');
-  var cardW = function() {
-    var c = rail.querySelector('.browse-rail-card');
-    return c ? c.offsetWidth + 16 : 300;
-  };
-  if (prev) prev.addEventListener('click', function() { rail.scrollBy({ left: -cardW() * 2, behavior: 'smooth' }); });
-  if (next) next.addEventListener('click', function() { rail.scrollBy({ left: cardW() * 2, behavior: 'smooth' }); });
-});
-</script>
 {% endblock %}

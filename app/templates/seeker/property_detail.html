@@ -1,5 +1,5 @@
 {% extends layout %}
-{% from "partials/macros.html" import icon, badge, sample_flag, render_field, empty_state, property_card, favorite_button, score_panel, factor_list, score_ring %}
+{% from "partials/macros.html" import icon, badge, sample_flag, render_field, empty_state, property_card, favorite_button, score_panel, factor_list, score_ring, stars %}
 {% set dash = current_user.is_authenticated and current_user.is_seeker %}
 {% block title %}{{ prop.name }}{% if room %} - Room {{ room.room_number }}{% endif %} - {{ APP_NAME }}{% endblock %}
 {% block page_title %}{{ prop.name }}{% endblock %}
@@ -178,6 +178,42 @@
           {% endif %}
         </div>
       </div>
+
+      <div class="card">
+        <div class="card-header row-between wrap">
+          <h3>{{ icon('star', 'icon') }} Reviews</h3>
+          {% if review_average %}
+          <span class="row-center" style="gap:.4rem">
+            {{ stars(review_average | round(0) | int) }}
+            <span class="strong">{{ review_average }}</span>
+            <span class="muted" style="font-size:.82rem">({{ reviews | length }})</span>
+          </span>
+          {% endif %}
+        </div>
+        <div class="card-body">
+          {% if reviews %}
+          <div class="stack">
+            {% for review in reviews %}
+            <div class="review-item">
+              <div class="row-between wrap" style="gap:.5rem">
+                <div class="row-center" style="gap:.55rem">
+                  <span class="avatar avatar-sm">{{ review.tenant.initials if review.tenant else '?' }}</span>
+                  <div>
+                    <div class="strong">{{ review.tenant.short_name if review.tenant else 'Verified tenant' }}</div>
+                    <div class="muted" style="font-size:.78rem">{{ review.created_at.strftime('%b %d, %Y') }}</div>
+                  </div>
+                </div>
+                {{ stars(review.rating | int) }}
+              </div>
+              {% if review.comment %}<p class="mt-1 mb-0">{{ review.comment }}</p>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="muted mb-0">No reviews yet. Reviews appear here after a seeker has rented this accommodation and submitted one.</p>
+          {% endif %}
+        </div>
+      </div>
     </div>
 
     <aside class="stack">
@@ -237,6 +273,30 @@
           </div>
         </div>
       </div>
+
+      {% if owner %}
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('user-round', 'icon') }} Property owner</h3></div>
+        <div class="card-body">
+          <div class="row-center" style="gap:.75rem">
+            {% if owner.profile_photo %}
+            <img class="avatar avatar-lg" src="{{ owner.profile_photo }}" alt="{{ owner.short_name }}">
+            {% else %}
+            <span class="avatar avatar-lg">{{ owner.initials }}</span>
+            {% endif %}
+            <div>
+              <div class="strong">{{ owner.full_name }}</div>
+              <div class="muted" style="font-size:.8rem">{{ owner.role_label }}</div>
+            </div>
+          </div>
+          <div class="detail-list mt-2">
+            {% if owner.phone %}<div class="detail-item"><div class="detail-label">Contact number</div><div class="detail-value">{{ owner.phone }}</div></div>{% endif %}
+            {% if owner.email %}<div class="detail-item"><div class="detail-label">Email</div><div class="detail-value">{{ owner.email }}</div></div>{% endif %}
+            {% if owner.barangay %}<div class="detail-item"><div class="detail-label">Based in</div><div class="detail-value">{{ owner.barangay }}, {{ owner.city }}</div></div>{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
     </aside>
   </div>
 

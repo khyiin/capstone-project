@@ -57,18 +57,27 @@
     });
   }
 
-  /* --- Horizontal card rail: prev / next buttons ------------------------- */
+  /* --- Horizontal card rails: prev / next arrow buttons ------------------ */
+  /* Works for every rail (discover, browse and the owner listings). The
+     scrollbar itself is hidden in CSS so the arrows are the only control. */
   function initRailNav() {
-    var rail = document.querySelector(".discover-rail");
-    if (!rail) return;
-    var prev = document.querySelector("[data-rail-prev]");
-    var next = document.querySelector("[data-rail-next]");
-    var step = function () { return rail.clientWidth * 0.8; };
-    if (prev) prev.addEventListener("click", function () {
-      rail.scrollBy({ left: -step(), behavior: "smooth" });
-    });
-    if (next) next.addEventListener("click", function () {
-      rail.scrollBy({ left: step(), behavior: "smooth" });
+    var wraps = document.querySelectorAll("[data-rail-wrap], .discover-rail-wrap, .browse-rail-wrap");
+    wraps.forEach(function (wrap) {
+      var rail = wrap.querySelector("[data-rail], .discover-rail, .browse-rail");
+      if (!rail) return;
+      var prev = wrap.querySelector("[data-rail-prev]");
+      var next = wrap.querySelector("[data-rail-next]");
+      var step = function () {
+        var card = rail.querySelector(".browse-rail-card, .discover-card, .property-card");
+        var width = card ? card.getBoundingClientRect().width : rail.clientWidth * 0.8;
+        return (width || rail.clientWidth * 0.8) + 16;
+      };
+      if (prev) prev.addEventListener("click", function () {
+        rail.scrollBy({ left: -step(), behavior: "smooth" });
+      });
+      if (next) next.addEventListener("click", function () {
+        rail.scrollBy({ left: step(), behavior: "smooth" });
+      });
     });
   }
 
