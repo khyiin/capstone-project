@@ -140,7 +140,7 @@
       <div class="browse-rail" data-rail>
         {% for entry in top_recommendations %}
         <div class="browse-rail-card">
-          {{ property_card(entry['property'], score=entry['score'], room=entry['room']) }}
+          {{ property_card(entry['property'], score=entry['score'], room=entry['room'], from_search=True) }}
         </div>
         {% endfor %}
       </div>
@@ -170,8 +170,10 @@
         <div class="browse-rail" data-rail>
           {% for entry in props %}
           <div class="browse-rail-card">
-            {# Suitability score is a search aid: only shown after a search. #}
-            {{ property_card(entry['property'], score=(entry['score'] if has_searched else none), room=entry['room']) }}
+            {# Suitability score is a search aid: only shown after a search, and
+               the link carries the search context so the detail page can honour
+               it. #}
+            {{ property_card(entry['property'], score=(entry['score'] if has_searched else none), room=entry['room'], from_search=has_searched) }}
           </div>
           {% endfor %}
         </div>

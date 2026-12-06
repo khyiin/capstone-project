@@ -69,9 +69,11 @@
 </form>
 {%- endmacro %}
 
-{% macro property_card(prop, with_compare=False, score=None, room=None) -%}
+{% macro property_card(prop, with_compare=False, score=None, room=None, from_search=False) -%}
 {% set card_room = room or prop.reservable_room or (prop.rooms[0] if prop.rooms else none) %}
-{% set detail_url = url_for('seeker.property_detail', property_id=prop.id, room_id=card_room.id if card_room else none) %}
+{# ``from_search`` records that this card came from a submitted search result,
+   so the room detail page knows it may show the suitability score. #}
+{% set detail_url = url_for('seeker.property_detail', property_id=prop.id, room_id=card_room.id if card_room else none, from_search=1 if from_search else none) %}
 {# Each room keeps its own cover image; only fall back to the property gallery
    when the room has no photos of its own. #}
 {% set card_photo = (card_room.photos[0].url if (card_room and card_room.photos) else prop.primary_photo) %}

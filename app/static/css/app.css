@@ -1211,3 +1211,26 @@ html { scroll-behavior: smooth; }
 .room-pick-price small { font-size: .68rem; font-weight: 400; color: var(--muted); }
 .room-pick-meta { font-size: .76rem; color: var(--muted); display: flex; align-items: center; gap: .3rem; }
 .room-pick-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+
+/* ============================================================
+   Room comparison — graph enhancements
+   (Rental price · Amenities · Policies & restrictions only)
+   ============================================================ */
+.cmp-callout {
+  display: flex; align-items: center; gap: .75rem;
+  padding: .7rem .9rem; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--surface-alt);
+}
+.cmp-callout--price { background: linear-gradient(135deg, rgba(31,122,82,.08), var(--surface-alt)); border-color: #bfe3cf; }
+.cmp-callout-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--success-bg); color: var(--success); flex: 0 0 auto; }
+
+.cmp-bar-fill { background: linear-gradient(90deg, var(--navy-600), var(--blue-500)); }
+.cmp-bar-fill--best { background: linear-gradient(90deg, var(--success), #35a06b); }
+.cmp-bar-fill--warn { background: linear-gradient(90deg, var(--warning), #e0aa42); }
+.cmp-bar-row--best .cmp-bar-prop { color: var(--success); font-weight: 600; }
+.cmp-bar-tag { display: inline-block; margin-left: .25rem; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--success); }
+.cmp-bar-delta { display: block; font-size: .68rem; font-weight: 600; color: var(--danger); }
+
+.cmp-amen-prop-head { line-height: 1.35; }
+.cmp-head-title { display: block; font-weight: 700; font-size: .82rem; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.cmp-amen-count { display: block; margin-top: .15rem; font-size: .7rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--navy-600); }

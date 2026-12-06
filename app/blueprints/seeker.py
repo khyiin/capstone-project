@@ -298,6 +298,29 @@ def _browse(args, user) -> dict:
     }
 
 
+def _submitted_search_scores(user) -> dict:
+    """Suitability scores for the rooms belonging to the seeker's most recent
+    submitted search, keyed by room id.
+
+    The suitability score is an aid for a *submitted search*, so it may only be
+    shown for a room the seeker actually reached through those search results.
+    The score is rebuilt from the search context stored when the search was run;
+    without that context (general browsing, category pills, barangay browsing
+    or favorites) the mapping is empty, so no score can be resolved.
+    """
+    context = session.get("search_context")
+    if not context:
+        return {}
+    args = dict(context.get("filters") or {})
+    args["search"] = "1"
+    if context.get("ignore_pref"):
+        args["ignore_pref"] = "1"
+    ctx = _browse(args, user)
+    if not ctx.get("has_searched"):
+        return {}
+    return ctx.get("scores", {})
+
+
 # ---------------------------------------------------------------------------
 # Overview / browsing
 # ---------------------------------------------------------------------------
@@ -312,6 +335,14 @@ def dashboard():
 def search():
     user = current_user if (current_user.is_authenticated and current_user.is_seeker) else None
     ctx = _browse(request.args, user)
+    # Remember the submitted search so a room opened from these results can be
+    # matched back to the search that produced it. Plain browsing never writes
+    # this key, so the suitability score stays hidden everywhere else.
+    if ctx["has_searched"]:
+        session["search_context"] = {
+            "filters": ctx["filters"],
+            "ignore_pref": ctx["ignore_pref"],
+        }
     return render_template("seeker/browse.html", layout=_layout(), **ctx)
 
 
@@ -486,12 +517,18 @@ def compare_rooms():
         })
 
     all_amenities = sorted({name for item in items for name in item["amenities"]})
+    all_policy_labels = sorted({
+        label
+        for item in items
+        for label in (item["policy_allowed"] + item["policy_restricted"])
+    })
 
     return render_template(
         "seeker/compare_rooms.html",
         layout="layouts/seeker.html",
         items=items,
         all_amenities=all_amenities,
+        all_policy_labels=all_policy_labels,
         pref=pref,
     )
 
@@ -514,9 +551,16 @@ def property_detail(property_id, room_id):
         room = prop.reservable_room or next(iter(prop.rooms), None)
 
     pref = _preference(current_user) if (current_user.is_authenticated and current_user.is_seeker) else None
-    criteria = build_criteria(pref) if pref is not None else None
     available_rooms = [r for r in prop.rooms if r.is_reservable]
-    score = evaluate_suitability(prop, criteria) if criteria is not None and room else None
+
+    # The suitability score is tied to a submitted search: it is shown only when
+    # the seeker arrived here from those search results, and only for a room that
+    # actually belongs to them. Arriving via general browsing, category pills,
+    # barangay browsing or favorites leaves ``from_search`` unset, so the score
+    # cannot appear through any other path.
+    from_search = request.args.get("from_search") == "1"
+    search_scores = _submitted_search_scores(current_user) if from_search else {}
+    score = search_scores.get(room.id) if room is not None else None
 
     form = ReservationForm()
     if room and room.capacity:
@@ -529,9 +573,8 @@ def property_detail(property_id, room_id):
         key=lambda sibling: sibling.room_number.lower(),
     )
     other_room_scores = {
-        item.id: evaluate_suitability(prop, criteria)
-        for item in other_rooms
-    } if criteria is not None else {}
+        item.id: search_scores[item.id] for item in other_rooms if item.id in search_scores
+    }
 
     # Reviews come only from real submissions by tenants who rented here; the
     # template shows a "No reviews yet" state until one exists.
@@ -574,6 +617,7 @@ def property_detail(property_id, room_id):
         already_reserved=already_reserved,
         gender_restricted=gender_restricted,
         score=score,
+        from_search=from_search,
         reviews=reviews,
         review_average=review_average,
         owner=prop.owner,

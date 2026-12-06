@@ -93,7 +93,7 @@
                 <span class="avail-room-price">{{ other.monthly_price | peso }}/mo</span>
               </div>
               <a class="avail-room-visit btn btn-outline btn-sm"
-                 href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=other.id) }}"
+                 href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=other.id, from_search=1 if from_search else none) }}"
                  title="Visit Room {{ other.room_number }}">
                 {{ icon('arrow-right', 'icon icon-sm') }} Visit
               </a>
