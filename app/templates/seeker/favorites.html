@@ -1,15 +1,15 @@
 {% extends "layouts/seeker.html" %}
-{% from "partials/macros.html" import icon, badge, favorite_button, empty_state, sample_flag %}
+{% from "partials/macros.html" import icon, badge, favorite_button, empty_state with context %}
 {% block title %}Favorites - {{ APP_NAME }}{% endblock %}
 {% block page_title %}Favorites{% endblock %}
-{% block page_sub %}<p class="sub">Your saved places. Pick two or more rooms to compare them side by side.</p>{% endblock %}
+{% block page_sub %}<p class="sub">Your saved rooms. Pick two or more to compare them side by side.</p>{% endblock %}
 
 {% block content %}
-{% if properties %}
+{% if total_rooms %}
 <form id="compare-form" method="get" action="{{ url_for('seeker.compare_rooms') }}" hidden></form>
 
 <div class="row-between mb-3 wrap" style="gap:.75rem">
-  <span class="muted">{{ properties | length }} saved listing(s) &middot; {{ total_rooms }} room(s).</span>
+  <span class="muted">{{ properties | length }} saved propert{{ 'y' if properties | length == 1 else 'ies' }} &middot; {{ total_rooms }} saved room(s).</span>
   <div class="row-center wrap" style="gap:.5rem">
     <span class="muted" id="compare-count-label" style="font-size:.85rem"></span>
     <button class="btn btn-outline" type="button" id="compare-mode-toggle">
@@ -21,43 +21,47 @@
   </div>
 </div>
 
-{# ── Default view: the saved properties ───────────────────────────────── #}
+{# ── Default view: the rooms this seeker saved ────────────────────────── #}
 <div id="favorites-default">
   <div class="grid grid-3">
-    {% for prop in properties %}
-    <article class="property-card" id="fav-card-{{ prop.id }}">
-      <div class="property-thumb">
-        <a class="thumb-link" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">
-          {% if prop.primary_photo %}
-            <img src="{{ prop.primary_photo }}" alt="{{ prop.name }}" loading="lazy">
+    {% for section in sections %}
+      {% set prop = section.property %}
+      {% for room in section.rooms %}
+      {% set room_photo = room.photos[0].url if room.photos else prop.primary_photo %}
+      <article class="property-card is-clickable">
+        <a class="card-stretch-link" href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=room.id) }}"
+           aria-label="View {{ prop.name }} Room {{ room.room_number }} details"></a>
+        <div class="property-thumb">
+          {% if room_photo %}
+            <img src="{{ room_photo }}" alt="{{ prop.name }} - Room {{ room.room_number }}" loading="lazy">
           {% else %}
             <div class="map-fallback">{{ icon('image', 'icon-lg') }}<span>No photo</span></div>
           {% endif %}
-        </a>
-        <div class="thumb-badges">
-          <span class="badge badge-navy">{{ prop.type_label }}</span>
-          {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
+          <div class="thumb-badges">
+            <span class="badge badge-navy">{{ prop.type_label }}</span>
+          </div>
+          {{ favorite_button(prop, room) }}
         </div>
-        {{ favorite_button(prop) }}
-      </div>
-      <div class="property-body">
-        <h3 class="property-title"><a href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ prop.name }}</a></h3>
-        <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}</div>
-        <div class="property-price">{{ prop.price_label }} <small>/ month</small></div>
-        <div class="property-meta">
-          <span class="chip chip-sm">{{ icon('door-open', 'icon icon-sm') }} {{ prop.available_room_count }} available</span>
-          {% if prop.total_capacity %}<span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ prop.total_capacity }} slots</span>{% endif %}
+        <div class="property-body">
+          <h3 class="property-title">{{ prop.name }}</h3>
+          <div class="strong" style="font-size:.88rem">Room {{ room.room_number }}</div>
+          <div class="property-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ prop.location_label }}</div>
+          <div class="property-price">{{ room.monthly_price | peso }} <small>/ month</small></div>
+          <div class="property-meta">
+            <span class="chip chip-sm">{{ room.floor or 'Floor not specified' }}</span>
+            <span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ room.open_slots }}/{{ room.capacity }} Slots Open</span>
+          </div>
         </div>
-      </div>
-      <div class="property-actions">
-        <a class="btn btn-outline btn-sm grow" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ icon('eye', 'icon icon-sm') }} View</a>
-      </div>
-    </article>
+        <div class="property-actions">
+          <a class="btn btn-outline btn-sm grow" href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=room.id) }}">{{ icon('eye', 'icon icon-sm') }} View</a>
+        </div>
+      </article>
+      {% endfor %}
     {% endfor %}
   </div>
 </div>
 
-{# ── Compare mode: every room inside the saved properties ─────────────── #}
+{# ── Compare mode: only the saved rooms can be picked ─────────────────── #}
 <div id="compare-picker" hidden>
   <div class="notice notice-info mb-2 row-center wrap">
     {{ icon('info') }}
@@ -175,7 +179,7 @@
 </script>
 
 {% else %}
-{{ empty_state('No favorites yet', 'Tap the heart on any listing to save it here, then compare your shortlist side by side.', 'heart') }}
+{{ empty_state('No favorites yet', 'Tap the heart on any room to save it here, then compare your shortlist side by side.', 'heart') }}
 <div class="row mt-2"><a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Browse listings</a></div>
 {% endif %}
 {% endblock %}

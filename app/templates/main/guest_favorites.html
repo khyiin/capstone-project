@@ -1,5 +1,5 @@
 {% extends "layouts/public.html" %}
-{% from "partials/macros.html" import icon, favorite_button, empty_state, sample_flag %}
+{% from "partials/macros.html" import icon, favorite_button, empty_state with context %}
 {% block title %}Saved places - {{ APP_NAME }}{% endblock %}
 
 {% block content %}
@@ -32,7 +32,6 @@
           </a>
           <div class="thumb-badges">
             <span class="badge badge-navy">{{ prop.type_label }}</span>
-            {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
           </div>
           {{ favorite_button(prop) }}
         </div>

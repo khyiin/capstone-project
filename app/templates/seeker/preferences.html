@@ -42,7 +42,11 @@
   </div>
 
   <div class="row">
-    <button class="btn btn-lg" type="submit">{{ icon('save', 'icon') }} Save default preference</button>
+    <button class="btn btn-lg" type="submit" name="action" value="save">{{ icon('save', 'icon') }} Save default preference</button>
+    <button class="btn btn-lg btn-outline" type="submit" name="action" value="clear" formnovalidate
+            onclick="return confirm('Clear all of your default preferences? This removes every selected facility, room rule and saved default, and they will no longer be used in matching.');">
+      {{ icon('trash-2', 'icon') }} Clear all
+    </button>
   </div>
 </form>
 {% endblock %}

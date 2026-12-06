@@ -13,12 +13,16 @@ def inject_globals() -> dict:
     """Values every template can rely on."""
     unread = 0
     favorite_ids: set[int] = set()
+    favorite_room_ids: set[int] = set()
     if current_user.is_authenticated:
         from .models import Favorite, Notification
 
         unread = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
         if current_user.is_seeker:
-            favorite_ids = {f.property_id for f in current_user.favorites.all()}
+            for fav in current_user.favorites.all():
+                favorite_ids.add(fav.property_id)
+                if fav.room_id:
+                    favorite_room_ids.add(fav.room_id)
     else:
         # Visitors may shortlist places before signing up; those are kept in the
         # session and merged into their account the moment they log in.
@@ -31,6 +35,7 @@ def inject_globals() -> dict:
         "current_year": date.today().year,
         "unread_notifications": unread,
         "favorite_ids": favorite_ids,
+        "favorite_room_ids": favorite_room_ids,
         "maps_api_key": current_app.config.get("GOOGLE_MAPS_API_KEY", ""),
         "maps_enabled": bool(current_app.config.get("GOOGLE_MAPS_API_KEY")),
         "paymongo_enabled": bool(current_app.config.get("PAYMONGO_SECRET_KEY")),

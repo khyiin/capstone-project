@@ -3,7 +3,7 @@
 {% block title %}Payments - {{ APP_NAME }}{% endblock %}
 {% block topbar_title %}Payments &amp; billing{% endblock %}
 {% block page_title %}Payments &amp; billing{% endblock %}
-{% block page_sub %}<p class="sub">Track rent billing across your listings and record offline payments.</p>{% endblock %}
+{% block page_sub %}<p class="sub">Track rent billing across your listings. Payments are settled online and verified automatically.</p>{% endblock %}
 
 {% block content %}
 <div class="grid grid-3 mb-3">
@@ -65,7 +65,7 @@
           <td class="num">{{ p.balance | peso }}</td>
           <td>{{ badge(p.status_label, p.status_tone) }}</td>
           <td class="text-right">
-            <a class="btn btn-outline btn-sm" href="{{ url_for('owner.payment_detail', payment_id=p.id) }}">{{ icon('wallet', 'icon icon-sm') }} Record</a>
+            <a class="btn btn-outline btn-sm" href="{{ url_for('owner.payment_detail', payment_id=p.id) }}">{{ icon('eye', 'icon icon-sm') }} Open</a>
           </td>
         </tr>
         {% endfor %}

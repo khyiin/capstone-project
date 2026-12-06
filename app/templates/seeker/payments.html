@@ -25,7 +25,7 @@
 </div>
 
 {% if not paymongo_enabled %}
-<div class="notice notice-warn mb-2">{{ icon('alert-triangle') }} Online payment is not configured on this deployment. Please settle your rent with the property office; recorded payments will appear here.</div>
+<div class="notice notice-warn mb-2">{{ icon('alert-triangle') }} Online payment is temporarily unavailable on this deployment. Please try again later.</div>
 {% else %}
 <div class="notice mb-2">{{ icon('shield-check') }} Online payments are processed securely through PayMongo. Your billing record updates automatically once the provider confirms the payment.</div>
 {% endif %}
@@ -55,7 +55,7 @@
               <button class="btn btn-sm" type="submit">{{ icon('credit-card', 'icon icon-sm') }} Pay {{ p.balance | peso_short }}</button>
             </form>
             {% else %}
-            <span class="muted" style="font-size:.8rem">Pay at the office</span>
+            <span class="muted" style="font-size:.8rem">Online payment unavailable</span>
             {% endif %}
           </td>
         </tr>

@@ -1,6 +1,8 @@
 """Tenant preferences, reservations, agreements and room occupancy."""
 from __future__ import annotations
 
+from datetime import date
+
 from .. import constants as C
 from ..extensions import db
 from .base import TimestampMixin
@@ -147,6 +149,27 @@ class Reservation(TimestampMixin, db.Model):
     def is_open(self) -> bool:
         return self.status == C.RESERVATION_PENDING
 
+    def release_tenancy(self) -> None:
+        """End the tenancy this reservation created and free the room's slots.
+
+        Called when an approved reservation is cancelled (or terminated) so the
+        room's remaining availability is recalculated immediately and correctly.
+        """
+        touched: list["Room"] = []
+        agreements = RentalAgreement.query.filter_by(reservation_id=self.id).all()
+        for agreement in agreements:
+            if agreement.status == C.AGREEMENT_ACTIVE:
+                agreement.status = C.AGREEMENT_ENDED
+            for occupant in agreement.occupants:
+                if occupant.status == "active":
+                    occupant.status = "moved_out"
+                    occupant.move_out_date = date.today()
+            if agreement.room is not None:
+                touched.append(agreement.room)
+        db.session.flush()
+        for room in touched:
+            room.sync_status()
+
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Reservation {self.reference_code} {self.status}>"
 
@@ -207,14 +230,21 @@ class RoomOccupant(TimestampMixin, db.Model):
 
 
 class Favorite(TimestampMixin, db.Model):
-    """A property a seeker has saved (the heart button). Comparing happens here."""
+    """A specific room a seeker has saved (the heart button).
+
+    Favorites are scoped to the signed-in seeker's own account and to a single
+    room, so the side-by-side comparison only ever lists the rooms that seeker
+    actually saved.
+    """
 
     __tablename__ = "favorites"
-    __table_args__ = (db.UniqueConstraint("user_id", "property_id", name="uq_favorite_user_property"),)
+    __table_args__ = (db.UniqueConstraint("user_id", "room_id", name="uq_favorite_user_room"),)
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True)
+    room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
 
     user = db.relationship("User", backref=db.backref("favorites", lazy="dynamic", cascade="all, delete-orphan"))
     listing = db.relationship("Property", backref=db.backref("favorited_by", lazy="dynamic", cascade="all, delete-orphan"))
+    room = db.relationship("Room", backref=db.backref("favorite_links", lazy="dynamic", cascade="all, delete-orphan"))

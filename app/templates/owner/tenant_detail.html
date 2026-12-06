@@ -97,7 +97,7 @@
               <td>{{ p.due_date | human_date }}</td>
               <td class="num">{{ p.balance | peso }}</td>
               <td>{{ badge(p.status_label, p.status_tone) }}</td>
-              <td class="text-right"><a class="btn btn-ghost btn-sm" href="{{ url_for('owner.payment_detail', payment_id=p.id) }}">Record</a></td>
+              <td class="text-right"><a class="btn btn-ghost btn-sm" href="{{ url_for('owner.payment_detail', payment_id=p.id) }}">View</a></td>
             </tr>
             {% endfor %}
           </tbody>

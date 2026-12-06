@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import click
+from datetime import datetime
+
 from flask import Flask
 from flask.cli import with_appcontext
 
@@ -21,9 +23,12 @@ REFERENCE_TABLES = {"amenities", "destinations"}
 def register_cli(app: Flask) -> None:
     app.cli.add_command(init_db)
     app.cli.add_command(seed)
+    app.cli.add_command(seed_test_accounts_cmd)
+    app.cli.add_command(seed_barangay_coverage_cmd)
     app.cli.add_command(reset_db)
     app.cli.add_command(empty_db)
     app.cli.add_command(upgrade_room_listing_schema)
+    app.cli.add_command(upgrade_favorites_schema)
     app.cli.add_command(mysql_schema)
 
 
@@ -47,6 +52,47 @@ def seed() -> None:
     seed_reference_data()
     seed_demo_data()
     click.echo("Seed data loaded. Demo login password: Password123")
+
+
+@click.command("seed-test-accounts")
+@with_appcontext
+def seed_test_accounts_cmd() -> None:
+    """Create the six end-to-end test accounts and their sample data.
+
+    Safe to run repeatedly: existing accounts, listings, reservations and
+    payments are never modified or deleted, and nothing is duplicated.
+    """
+    from .seed import seed_test_accounts
+
+    db.create_all()
+    created = seed_test_accounts()
+    click.echo(
+        "Test accounts ready "
+        f"(created: {created['users']} user(s), {created['properties']} propert(ies), "
+        f"{created['rooms']} room(s), {created['reservations']} reservation(s))."
+    )
+    click.echo("Password for every test account: Password123")
+    click.echo("Owners : owner1@minglarent.com, owner2@minglarent.com, owner3@minglarent.com")
+    click.echo("Seekers: seeker1@minglarent.com, seeker2@minglarent.com, seeker3@minglarent.com")
+
+
+@click.command("seed-barangay-coverage")
+@with_appcontext
+def seed_barangay_coverage_cmd() -> None:
+    """Spread the three demonstration owners' listings across every barangay.
+
+    Safe to run repeatedly: listings are looked up by (owner, name) and rooms
+    by (property, room number), so nothing is duplicated and existing records
+    are never modified.
+    """
+    from .seed import seed_barangay_coverage
+
+    db.create_all()
+    created = seed_barangay_coverage()
+    click.echo(
+        "Barangay coverage ready "
+        f"(created: {created['properties']} propert(ies), {created['rooms']} room(s))."
+    )
 
 
 @click.command("reset-db")
@@ -150,6 +196,81 @@ def upgrade_room_listing_schema() -> None:
             added += 1
 
     click.echo(f"Added {added} schema column(s). Existing records were not changed.")
+
+
+@click.command("upgrade-favorites-schema")
+@with_appcontext
+def upgrade_favorites_schema() -> None:
+    """Migrate ``favorites`` from property-level to room-level.
+
+    Favorites used to be stored one row per (seeker, property). They are now
+    stored one row per (seeker, room) so the comparison picker only ever shows
+    the rooms a seeker actually saved. Existing favorites are preserved: each
+    legacy row is linked to its property's default room. Nothing else is
+    changed.
+    """
+    from sqlalchemy import inspect, text
+
+    from . import models  # noqa: F401
+    from .models import Favorite, Property
+
+    def _as_datetime(value):
+        """Raw ``text()`` reads return SQLite datetimes as strings."""
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value)
+            except ValueError:
+                return None
+        return value
+
+    db.create_all()
+    inspector = inspect(db.engine)
+    if "favorites" not in inspector.get_table_names():
+        click.echo("Favorites table does not exist yet; nothing to migrate.")
+        return
+
+    columns = {column["name"] for column in inspector.get_columns("favorites")}
+    constraints = {uc["name"] for uc in inspector.get_unique_constraints("favorites")}
+    if "room_id" in columns and "uq_favorite_user_property" not in constraints:
+        click.echo("Favorites schema is already room-level; nothing to do.")
+        return
+
+    with db.engine.begin() as connection:
+        legacy = connection.execute(
+            text("SELECT id, user_id, property_id, created_at, updated_at FROM favorites")
+        ).fetchall()
+        # Dropping and recreating replaces the old UNIQUE(user_id, property_id)
+        # constraint (which would block two rooms of the same property) with the
+        # room-level one declared on the model.
+        connection.execute(text("DROP TABLE favorites"))
+
+    db.create_all()
+
+    moved = 0
+    seen: set[tuple[int, int | None]] = set()
+    for row in legacy:
+        prop = db.session.get(Property, row.property_id)
+        room = (prop.reservable_room or (prop.rooms[0] if prop.rooms else None)) if prop else None
+        room_id = room.id if room is not None else None
+        key = (row.user_id, room_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        db.session.add(Favorite(
+            id=row.id,
+            user_id=row.user_id,
+            property_id=row.property_id,
+            room_id=room_id,
+            created_at=_as_datetime(row.created_at),
+            updated_at=_as_datetime(row.updated_at),
+        ))
+        moved += 1
+    db.session.commit()
+
+    click.echo(
+        f"Favorites schema upgraded to room level: {moved} of {len(legacy)} favorite(s) "
+        "kept and linked to a room. No listings were modified."
+    )
 
 
 @click.command("mysql-schema")

@@ -6,6 +6,8 @@ explicit and accessible; the forms below cover scalar fields.
 """
 from __future__ import annotations
 
+import re
+
 from flask_wtf import FlaskForm
 from wtforms import (
     BooleanField,
@@ -35,6 +37,35 @@ def _choices(values, labels=None):
     if labels:
         return [(v, labels.get(v, v)) for v in values]
     return [(v, v.replace("_", " ").title()) for v in values]
+
+
+def parse_stay_duration(text: str | None) -> int | None:
+    """Parse a typed length of stay into whole months.
+
+    Understands plain numbers (treated as months) and free text such as
+    ``"6 months"``, ``"1 year"``, ``"18 months"`` or ``"1 year 6 months"``.
+    Returns ``None`` when nothing usable (or an out-of-range value) is found.
+    """
+    if not text:
+        return None
+    raw = " ".join(str(text).strip().lower().split())
+    if not raw:
+        return None
+    total = 0.0
+    found = False
+    for number, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]*)", raw):
+        if unit.startswith("y"):
+            multiplier = 12.0
+        elif unit.startswith("mo") or unit.startswith("mth") or unit in ("m", ""):
+            multiplier = 1.0
+        else:
+            continue
+        total += float(number) * multiplier
+        found = True
+    if not found:
+        return None
+    months = int(round(total))
+    return months if 1 <= months <= 120 else None
 
 
 # ---------------------------------------------------------------------------
@@ -93,9 +124,22 @@ class PreferenceForm(FlaskForm):
 class ReservationForm(FlaskForm):
     occupants = IntegerField("Number of occupants", validators=[DataRequired(), NumberRange(min=1, max=20)], default=1)
     move_in_date = DateField("Target move-in date", validators=[DataRequired()])
-    stay_duration_months = IntegerField("Length of stay (months)", validators=[DataRequired(), NumberRange(min=1, max=120)], default=1)
+    stay_duration_months = StringField("Length of stay", validators=[DataRequired(), Length(max=40)])
     contact_phone = StringField("Contact number", validators=[DataRequired(), Length(min=7, max=30)])
     message = TextAreaField("Message to the owner (optional)", validators=[Optional(), Length(max=800)])
+
+    def validate_stay_duration_months(self, field) -> None:
+        months = parse_stay_duration(field.data)
+        if months is None:
+            raise ValidationError(
+                "Enter a valid length of stay, e.g. 6 months, 1 year, or 18 months."
+            )
+        self.stay_months = months
+
+    @property
+    def parsed_stay_months(self) -> int | None:
+        """Whole months parsed from the free-text length-of-stay field."""
+        return getattr(self, "stay_months", None)
 
 
 class CancellationForm(FlaskForm):
@@ -205,17 +249,6 @@ class StaffAccountForm(FlaskForm):
     email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
     phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30)])
     password = PasswordField("Temporary password", validators=[Optional(), Length(min=8, max=200)])
-
-
-class PaymentRecordForm(FlaskForm):
-    """Record an offline payment and/or generate a billing statement."""
-
-    amount = DecimalField("Amount", validators=[DataRequired(), NumberRange(min=1)], places=2)
-    provider = SelectField("Method", choices=list(C.TRANSACTION_PROVIDER_LABELS.items()),
-                           validators=[DataRequired()], default=C.PROVIDER_CASH)
-    reference_no = StringField("Reference number", validators=[Optional(), Length(max=80)])
-    paid_at = DateField("Date paid", validators=[Optional()])
-    notes = TextAreaField("Notes", validators=[Optional(), Length(max=600)])
 
 
 class BillingForm(FlaskForm):

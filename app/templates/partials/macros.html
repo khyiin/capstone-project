@@ -11,10 +11,6 @@
 <span class="badge badge-{{ tone }}">{% if with_dot %}<span class="dot"></span>{% endif %}{{ text }}</span>
 {%- endmacro %}
 
-{% macro sample_flag() -%}
-<span class="sample-flag" title="This record is clearly-labelled sample data">Sample data</span>
-{%- endmacro %}
-
 {% set BAND_SLUGS = {'Excellent match': 'excellent', 'Good match': 'good', 'Fair match': 'fair', 'Low match': 'low'} %}
 
 {% macro score_ring(result, size='') -%}
@@ -57,13 +53,21 @@
 </span>
 {%- endmacro %}
 
-{% macro favorite_button(prop) -%}
+{% macro favorite_button(prop, room=None) -%}
+{# Seekers save an individual room; visitors shortlist the whole place. #}
+{% set target_room = room or prop.reservable_room or (prop.rooms[0] if prop.rooms else none) %}
+{% if current_user.is_authenticated and current_user.is_seeker %}
+  {% set saved = target_room is not none and target_room.id in favorite_room_ids %}
+{% else %}
+  {% set saved = prop.id in favorite_ids %}
+{% endif %}
 <form class="fav-float" method="post" action="{{ url_for('seeker.toggle_favorite', property_id=prop.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ request.full_path }}">
-  <button class="fav-btn {{ 'active' if prop.id in favorite_ids }}" type="submit"
-          aria-label="{{ 'Remove from favorites' if prop.id in favorite_ids else 'Save to favorites' }}"
-          title="{{ 'Saved to favorites' if prop.id in favorite_ids else 'Save to favorites' }}">
+  {% if target_room %}<input type="hidden" name="room_id" value="{{ target_room.id }}">{% endif %}
+  <button class="fav-btn {{ 'active' if saved }}" type="submit"
+          aria-label="{{ 'Remove from favorites' if saved else 'Save to favorites' }}"
+          title="{{ 'Saved to favorites' if saved else 'Save to favorites' }}">
     {{ icon('heart') }}
   </button>
 </form>
@@ -90,9 +94,8 @@
     {% endif %}
     <div class="thumb-badges">
       <span class="badge badge-navy">{{ prop.type_label }}</span>
-      {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
     </div>
-    {{ favorite_button(prop) }}
+    {{ favorite_button(prop, card_room) }}
     {% if score %}<div class="thumb-score">{{ score_ring(score, 'sm') }}</div>{% endif %}
   </div>
   <div class="property-body">
@@ -103,7 +106,7 @@
     <div class="property-meta">
       {% if card_room %}
       <span class="chip chip-sm">{{ card_room.floor or 'Floor not specified' }}</span>
-      <span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ card_room.open_slots }} / {{ card_room.capacity }} slots</span>
+      <span class="chip chip-sm">{{ icon('users', 'icon icon-sm') }} {{ card_room.open_slots }}/{{ card_room.capacity }} Slots Open</span>
       {% else %}
       <span class="chip chip-sm">{{ prop.available_room_count }} available</span>
       {% endif %}

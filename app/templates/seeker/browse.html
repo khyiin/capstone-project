@@ -1,5 +1,5 @@
 {% extends layout %}
-{% from "partials/macros.html" import icon, property_card, empty_state %}
+{% from "partials/macros.html" import icon, property_card, empty_state with context %}
 {% set dash = current_user.is_authenticated and current_user.is_seeker %}
 {% set type_icons = {'boarding_house': 'building-2', 'dormitory': 'bed-double', 'apartment': 'building', 'bed_space': 'bed-single', 'house_for_rent': 'home'} %}
 {% block title %}Find a place - {{ APP_NAME }}{% endblock %}

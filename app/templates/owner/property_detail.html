@@ -1,5 +1,5 @@
 {% extends "layouts/owner.html" %}
-{% from "partials/macros.html" import icon, badge, empty_state, detail, sample_flag %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
 {% block title %}{{ prop.name }} - {{ APP_NAME }}{% endblock %}
 {% block topbar_title %}Property details{% endblock %}
 {% block breadcrumb %}
@@ -62,7 +62,6 @@
         <div class="row-center wrap">
           <span class="badge badge-navy">{{ prop.type_label }}</span>
           {{ badge('Published' if prop.is_active else 'Unpublished', 'success' if prop.is_active else 'muted') }}
-          {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
         </div>
       </div>
       <div class="card-body">

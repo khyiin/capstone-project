@@ -1,5 +1,5 @@
 {% extends "layouts/public.html" %}
-{% from "partials/macros.html" import icon, property_card %}
+{% from "partials/macros.html" import icon, property_card with context %}
 {% set type_icons = {'boarding_house': 'building-2', 'dormitory': 'bed-double', 'apartment': 'building', 'bed_space': 'bed-single', 'house_for_rent': 'home'} %}
 {% block title %}{{ APP_NAME }} - {{ APP_TAGLINE }}{% endblock %}
 {% block body_class %}public landing{% endblock %}
@@ -155,7 +155,7 @@
   <div class="container row-between wrap">
     <div>
       <h2 style="color:#fff">Own or manage a rental property?</h2>
-      <p style="color:var(--blue-200);margin-bottom:0">List your units, handle reservations, record payments and coordinate staff &mdash; all from one dashboard.</p>
+      <p style="color:var(--blue-200);margin-bottom:0">List your units, handle reservations, track payments and coordinate staff &mdash; all from one dashboard.</p>
     </div>
     <div class="row">
       <a class="btn btn-light btn-lg" href="{{ url_for('auth.register') }}">{{ icon('building-2', 'icon') }} Register as owner</a>

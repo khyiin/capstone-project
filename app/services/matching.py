@@ -217,7 +217,7 @@ def _entry_price(prop) -> float:
     prices = [
         float(r.monthly_price)
         for r in prop.rooms
-        if r.status == C.ROOM_STATUS_AVAILABLE and float(r.monthly_price or 0) > 0
+        if r.is_reservable and float(r.monthly_price or 0) > 0
     ]
     if prices:
         return min(prices)
@@ -312,7 +312,7 @@ def _capacity_factor(prop, criteria: Criteria) -> Factor:
     if occupants <= 1 and not criteria.room_capacity:
         return Factor("capacity", "Room capacity", WEIGHTS["capacity"], 0, False, "Set the number of occupants to score room capacity.")
 
-    available = [r for r in prop.rooms if r.status == C.ROOM_STATUS_AVAILABLE and r.open_slots > 0]
+    available = [r for r in prop.rooms if r.is_reservable]
     if not available:
         return Factor("capacity", "Room capacity", WEIGHTS["capacity"], 0.0, True, "No available rooms or bed spaces at the moment.")
 

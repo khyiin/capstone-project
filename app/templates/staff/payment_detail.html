@@ -1,5 +1,5 @@
 {% extends "layouts/staff.html" %}
-{% from "partials/macros.html" import icon, badge, empty_state, detail, render_field %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
 {% block title %}Billing {{ payment.period_label or payment.billing_period }} - {{ APP_NAME }}{% endblock %}
 {% block topbar_title %}Billing record{% endblock %}
 {% block breadcrumb %}
@@ -70,24 +70,16 @@
         </table>
       </div>
       {% else %}
-      {{ empty_state('No payments recorded', 'Amounts you record will be listed here.', 'wallet') }}
+      {{ empty_state('No payments recorded', 'Verified payments will be listed here.', 'wallet') }}
       {% endif %}
     </div>
   </div>
 
   <div class="card">
-    <div class="card-header"><h3>{{ icon('wallet', 'icon') }} Record an offline payment</h3></div>
-    <form class="card-body" method="post" action="{{ url_for('staff.payment_detail', payment_id=payment.id) }}">
-      {{ form.hidden_tag() }}
-      {{ render_field(form.amount, placeholder=payment.balance) }}
-      <div class="grid grid-2">
-        {{ render_field(form.provider) }}
-        {{ render_field(form.paid_at) }}
-      </div>
-      {{ render_field(form.reference_no, placeholder='Official receipt number (optional)') }}
-      {{ render_field(form.notes, placeholder='Notes about this payment') }}
-      <button class="btn btn-block" type="submit">{{ icon('save', 'icon icon-sm') }} Record payment</button>
-    </form>
+    <div class="card-header"><h3>{{ icon('credit-card', 'icon') }} Online payments</h3></div>
+    <div class="card-body">
+      <p class="muted mb-0" style="font-size:.85rem">Tenants settle their rent online through PayMongo. Every verified payment is confirmed by the provider and appears automatically in the transaction list. No manual or offline recording is required.</p>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends layout %}
-{% from "partials/macros.html" import icon, badge, sample_flag, render_field, empty_state, property_card, favorite_button, score_panel, factor_list, score_ring, stars %}
+{% from "partials/macros.html" import icon, badge, render_field, empty_state, property_card, favorite_button, score_panel, factor_list, score_ring, stars with context %}
 {% set dash = current_user.is_authenticated and current_user.is_seeker %}
 {% block title %}{{ prop.name }}{% if room %} - Room {{ room.room_number }}{% endif %} - {{ APP_NAME }}{% endblock %}
 {% block page_title %}{{ prop.name }}{% endblock %}
@@ -32,7 +32,7 @@
             {% else %}
             <div class="map-fallback photo-main" style="aspect-ratio:16/10">{{ icon('image', 'icon-xl') }}<span>No photo provided</span></div>
             {% endif %}
-            {{ favorite_button(prop) }}
+            {{ favorite_button(prop, room) }}
           </div>
           {% set gallery_photos = (room.photos if room and room.photos else prop.photos) %}
           {% if gallery_photos | length > 1 %}
@@ -49,7 +49,6 @@
             <h2 class="mb-0">{{ prop.name }}</h2>
             <div class="row-center wrap">
               <span class="badge badge-navy">{{ prop.type_label }}</span>
-              {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
             </div>
           </div>
           <div class="muted row-center wrap mb-1" style="gap:1rem;font-size:.86rem">
@@ -240,13 +239,13 @@
             {{ form.hidden_tag() }}
             <div class="field mb-2">
               <label class="label">Number of occupants</label>
-              <input class="input" type="number" name="occupants" value="{{ room.capacity }}" min="{{ room.capacity }}" max="{{ room.capacity }}" readonly style="background:var(--surface-alt);cursor:not-allowed;">
-              <div class="help">Fixed to this room's registered capacity of {{ room.capacity }} occupant(s).</div>
+              <input class="input" type="number" name="occupants" value="{{ form.occupants.data or room.open_slots }}" min="1" max="{{ room.open_slots }}">
+              <div class="help">This room has {{ room.open_slots }} of {{ room.capacity }} slot(s) open. You can request up to {{ room.open_slots }}.</div>
             </div>
             <div class="field mb-2">
-              <label class="label">Length of stay (months)</label>
-              <input class="input" type="number" name="stay_duration_months" value="{{ form.stay_duration_months.data or 1 }}" min="1" max="120" placeholder="e.g. 6">
-              <div class="help">Enter how many months you plan to stay.</div>
+              <label class="label">Length of stay</label>
+              <input class="input" type="text" name="stay_duration_months" value="{{ form.stay_duration_months.data or '' }}" placeholder="e.g. 6 months, 1 year, 18 months" autocomplete="off">
+              <div class="help">Type how long you plan to stay &mdash; for example 6 months, 1 year, or 18 months.</div>
             </div>
             {{ render_field(form.move_in_date) }}
             {{ render_field(form.contact_phone, placeholder='e.g. 0917 000 0000') }}

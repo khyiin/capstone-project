@@ -24,17 +24,27 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 
 def _merge_guest_favorites(user) -> int:
-    """Move places a visitor shortlisted before signing up into their account."""
+    """Move places a visitor shortlisted before signing up into their account.
+
+    Guest shortlists are kept at the property level; on login each is attached
+    to the property's default room so it lands in the seeker's room-level
+    favorites and becomes available for the side-by-side comparison.
+    """
     saved = [int(pid) for pid in (session.get("guest_favorites") or [])]
     session.pop("guest_favorites", None)
     if not saved or not user.is_seeker:
         return 0
-    existing = {f.property_id for f in user.favorites.all()}
+    existing = {f.room_id for f in user.favorites.all() if f.room_id}
     added = 0
     for pid in saved:
-        if pid in existing or db.session.get(Property, pid) is None:
+        prop = db.session.get(Property, pid)
+        if prop is None:
             continue
-        db.session.add(Favorite(user_id=user.id, property_id=pid))
+        room = prop.reservable_room or (prop.rooms[0] if prop.rooms else None)
+        if room is None or room.id in existing:
+            continue
+        db.session.add(Favorite(user_id=user.id, property_id=prop.id, room_id=room.id))
+        existing.add(room.id)
         added += 1
     return added
 

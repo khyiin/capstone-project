@@ -142,18 +142,21 @@ def _safe_redirect(target: str | None, fallback: str) -> str:
     return fallback
 
 
-def _distance_rows(prop, pref, limit: int = 6) -> list[dict]:
-    """Nearest destinations to a property (the seeker's preferences first)."""
+def _distance_rows(prop, limit: int = 10) -> list[dict]:
+    """Key destinations near a property, each with distance and travel time.
+
+    Every active destination is listed (nearest first) so the room information
+    page always shows the same set of key destinations with their estimated
+    distance and travel time, whether or not the seeker has saved any preferred
+    destinations of their own.
+    """
     origin = prop.coords()
     if not origin:
         return []
-    dests = []
-    if pref is not None and getattr(pref, "id", None) and pref.preferred_destinations:
-        dests = [link.destination for link in pref.preferred_destinations if link.destination]
-    if not dests:
-        dests = Destination.query.filter_by(is_active=True).all()
     rows = []
-    for dest in dests:
+    for dest in Destination.query.filter_by(is_active=True).all():
+        if not dest.coords():
+            continue
         km = haversine_km(origin, dest.coords())
         rows.append({"destination": dest, "km": km, "travel": travel_label(km)})
     rows.sort(key=lambda r: r["km"])
@@ -351,21 +354,33 @@ def search():
 # ---------------------------------------------------------------------------
 @seeker_bp.route("/favorites")
 def favorites():
-    """Saved places. Seekers see their account favorites; visitors see the
+    """Saved rooms. Seekers see their own account favorites; visitors see the
     places they shortlisted before signing up."""
     if current_user.is_authenticated and current_user.is_seeker:
-        props = [f.listing for f in current_user.favorites.all()]
-        props = [p for p in props if p is not None and p.is_active]
-        props.sort(key=lambda p: ((p.barangay or "").lower(), (p.name or "").lower()))
-        # Every room inside a saved property can be picked for the side-by-side
-        # room comparison, so hand the template the grouped rooms as well.
-        sections = []
-        for prop in props:
-            rooms = sorted(prop.rooms, key=lambda r: (r.room_number or "").lower())
-            sections.append({"property": prop, "rooms": rooms})
+        # Only the exact rooms the signed-in seeker saved are shown. Favorites
+        # are scoped by ``user_id`` so one seeker can never see another's list.
+        grouped: "OrderedDict[int, dict]" = OrderedDict()
+        for fav in current_user.favorites.all():
+            prop = fav.listing
+            if prop is None or not prop.is_active:
+                continue
+            # Rows saved before room-level favorites existed (room_id NULL) fall
+            # back to the property's default room so nothing is silently lost.
+            room = fav.room or prop.reservable_room
+            if room is None:
+                continue
+            section = grouped.setdefault(prop.id, {"property": prop, "rooms": []})
+            if all(r.id != room.id for r in section["rooms"]):
+                section["rooms"].append(room)
+
+        sections = list(grouped.values())
+        sections.sort(key=lambda s: ((s["property"].barangay or "").lower(), (s["property"].name or "").lower()))
+        for section in sections:
+            section["rooms"].sort(key=lambda r: (r.room_number or "").lower())
+
         return render_template(
             "seeker/favorites.html",
-            properties=props,
+            properties=[s["property"] for s in sections],
             sections=sections,
             total_rooms=sum(len(s["rooms"]) for s in sections),
         )
@@ -378,11 +393,23 @@ def favorites():
 
 @seeker_bp.route("/property/<int:property_id>/favorite", methods=["POST"])
 def toggle_favorite(property_id):
-    """Save or remove a place. Visitors may shortlist without an account; the
-    saved places are merged into their favorites when they sign up or log in."""
+    """Save or remove a room. Visitors may shortlist without an account; the
+    saved places are merged into their favorites when they sign up or log in.
+
+    Seekers save individual rooms, so the comparison picker only ever offers the
+    rooms that seeker actually hearted. The room must belong to the property in
+    the URL, so a tampered ``room_id`` cannot attach a foreign room.
+    """
     prop = db.session.get(Property, property_id)
     if prop is None or not prop.is_active:
         abort(404)
+
+    room = None
+    room_id = _to_int(request.form.get("room_id"))
+    if room_id:
+        candidate = db.session.get(Room, room_id)
+        if candidate is not None and candidate.property_id == prop.id:
+            room = candidate
 
     if not current_user.is_authenticated:
         saved = {int(pid) for pid in (session.get("guest_favorites") or [])}
@@ -398,13 +425,17 @@ def toggle_favorite(property_id):
             )
         session["guest_favorites"] = sorted(saved)
     elif current_user.is_seeker:
-        existing = Favorite.query.filter_by(user_id=current_user.id, property_id=prop.id).first()
+        label = f"{prop.name} \u00b7 Room {room.room_number}" if room is not None else prop.name
+        if room is not None:
+            existing = Favorite.query.filter_by(user_id=current_user.id, room_id=room.id).first()
+        else:
+            existing = Favorite.query.filter_by(user_id=current_user.id, property_id=prop.id, room_id=None).first()
         if existing:
             db.session.delete(existing)
-            flash(f"Removed {prop.name} from your favorites.", "info")
+            flash(f"Removed {label} from your favorites.", "info")
         else:
-            db.session.add(Favorite(user_id=current_user.id, property_id=prop.id))
-            flash(f"Saved {prop.name} to your favorites.", "success")
+            db.session.add(Favorite(user_id=current_user.id, property_id=prop.id, room_id=room.id if room else None))
+            flash(f"Saved {label} to your favorites.", "success")
         db.session.commit()
     else:
         flash("Only seeker accounts can save places to favorites.", "warning")
@@ -483,9 +514,15 @@ def compare_rooms():
                 ids.append(value)
     ids = ids[:4]
 
-    # Only rooms that live inside the seeker's own favorited properties may be
-    # compared — never trust room ids coming from the client.
-    favorite_property_ids = {f.property_id for f in current_user.favorites.all()}
+    # Only the exact rooms this seeker saved may be compared — never trust room
+    # ids coming from the client, and never widen to every room of a saved
+    # property (that would surface rooms the seeker never favorited).
+    allowed_room_ids: set[int] = set()
+    for fav in current_user.favorites.all():
+        if fav.room_id:
+            allowed_room_ids.add(fav.room_id)
+        elif fav.listing is not None and fav.listing.reservable_room is not None:
+            allowed_room_ids.add(fav.listing.reservable_room.id)
 
     pref = _preference(current_user)
     criteria = build_criteria(pref) if pref is not None else None
@@ -493,7 +530,7 @@ def compare_rooms():
     items = []
     for room_id in ids:
         room = db.session.get(Room, room_id)
-        if room is None or room.property_id not in favorite_property_ids:
+        if room is None or room.id not in allowed_room_ids:
             continue
         prop = room.listing
         if prop is None or not prop.is_active:
@@ -563,8 +600,10 @@ def property_detail(property_id, room_id):
     score = search_scores.get(room.id) if room is not None else None
 
     form = ReservationForm()
-    if room and room.capacity:
-        form.occupants.data = room.capacity
+    if room and room.open_slots:
+        # Default to the room's remaining free slots; a seeker may request fewer
+        # but never more than what is currently open.
+        form.occupants.data = room.open_slots
     elif pref and pref.occupants:
         form.occupants.data = pref.occupants
 
@@ -613,7 +652,7 @@ def property_detail(property_id, room_id):
         other_room_scores=other_room_scores,
         form=form,
         similar=similar,
-        distances=_distance_rows(prop, pref),
+        distances=_distance_rows(prop),
         already_reserved=already_reserved,
         gender_restricted=gender_restricted,
         score=score,
@@ -635,10 +674,36 @@ def preferences():
     form = PreferenceForm(obj=pref)
 
     if form.validate_on_submit():
+        action = (request.form.get("action") or "save").strip()
         if pref is None:
             pref = TenantPreference(user_id=current_user.id)
             db.session.add(pref)
             db.session.flush()
+
+        if action == "clear":
+            for link in (
+                list(pref.preferred_amenities)
+                + list(pref.preferred_policies)
+                + list(pref.preferred_barangays)
+                + list(pref.preferred_destinations)
+            ):
+                db.session.delete(link)
+            pref.budget_min = 0
+            pref.budget_max = 0
+            pref.accommodation_type = None
+            pref.room_capacity = None
+            pref.occupants = 1
+            pref.move_in_date = None
+            pref.stay_duration_months = None
+            pref.stay_reason = None
+            pref.gender_preference = None
+            pref.notes = None
+            db.session.flush()
+            record_activity("clear_preferences", entity_type="tenant_preference", entity_id=pref.id,
+                            description="Cleared all default preferences.", commit=False)
+            db.session.commit()
+            flash("All default preferences cleared. They are no longer used in matching.", "success")
+            return redirect(url_for("seeker.preferences"))
 
         pref.budget_min = 0
         pref.budget_max = 0
@@ -751,7 +816,7 @@ def reservation_create(property_id, room_id):
         accommodation_type=prop.accommodation_type,
         occupants=form.occupants.data,
         move_in_date=form.move_in_date.data,
-        stay_duration_months=form.stay_duration_months.data,
+        stay_duration_months=form.parsed_stay_months,
         contact_phone=form.contact_phone.data.strip(),
         message=(form.message.data or "").strip() or None,
         status=C.RESERVATION_PENDING,
@@ -786,8 +851,13 @@ def reservation_cancel(reservation_id):
         flash("This reservation can no longer be cancelled.", "warning")
         return redirect(url_for("seeker.reservation_detail", reservation_id=reservation.id))
 
+    was_approved = reservation.status == C.RESERVATION_APPROVED
     reservation.status = C.RESERVATION_CANCELLED
     reservation.decision_note = (form.reason.data or "").strip() or "Cancelled by the tenant."
+    # Cancelling an approved reservation must free its slots so the room's
+    # remaining availability is restored for other seekers immediately.
+    if was_approved:
+        reservation.release_tenancy()
     record_activity("cancel_reservation", entity_type="reservation", entity_id=reservation.id,
                     description=f"Cancelled reservation {reservation.reference_code}.", commit=False)
     notify(reservation.listing.owner_id, "Reservation cancelled",
@@ -938,8 +1008,19 @@ def payment_checkout(payment_id):
 
     client = PayMongoClient()
     if not client.enabled:
-        flash("Online payment is not configured on this deployment. Please settle with the property office.", "warning")
+        flash("Online payment is temporarily unavailable on this deployment. Please try again later.", "warning")
         return redirect(url_for("seeker.payments"))
+
+    # Reuse an in-flight checkout instead of creating duplicate payment attempts.
+    existing = (
+        PaymentTransaction.query
+        .filter_by(payment_id=payment.id, status=C.TX_PENDING)
+        .filter(PaymentTransaction.checkout_url.isnot(None))
+        .order_by(PaymentTransaction.created_at.desc())
+        .first()
+    )
+    if existing and existing.checkout_url:
+        return redirect(existing.checkout_url)
 
     reference = f"PAY-{payment.id}-{datetime.utcnow():%y%m%d%H%M%S}"
     transaction = PaymentTransaction(

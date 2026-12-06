@@ -15,7 +15,7 @@
       <a href="{{ url_for('main.index') }}#about" data-nav>About</a>
       <a href="{{ url_for('main.index') }}#how-it-works" data-nav>How it works</a>
       {% if current_user.is_authenticated and current_user.is_seeker %}
-        <a class="nav-heart {{ 'active' if request.endpoint == 'seeker.favorites' }}" href="{{ url_for('seeker.favorites') }}" title="Your saved rooms" aria-label="Your saved rooms">{{ icon('heart') }}{% if favorite_ids %}<span class="nav-heart-count">{{ favorite_ids | length }}</span>{% endif %}</a>
+        <a class="nav-heart {{ 'active' if request.endpoint == 'seeker.favorites' }}" href="{{ url_for('seeker.favorites') }}" title="Your saved rooms" aria-label="Your saved rooms">{{ icon('heart') }}{% if favorite_room_ids %}<span class="nav-heart-count">{{ favorite_room_ids | length }}</span>{% endif %}</a>
       {% elif not current_user.is_authenticated %}
         <a class="nav-heart" href="{{ url_for('seeker.favorites') }}" title="Your saved places" aria-label="Your saved places">{{ icon('heart') }}{% if favorite_ids %}<span class="nav-heart-count">{{ favorite_ids | length }}</span>{% endif %}</a>
       {% endif %}
@@ -37,7 +37,7 @@
         <a class="brand" href="{{ url_for('main.index') }}" style="margin-bottom:.5rem">
           <span class="brand-mark">{{ icon('home', 'icon') }}</span><span>{{ APP_NAME }}</span>
         </a>
-        <p>{{ APP_TAGLINE }}. An accommodation search and management platform for {{ C.MUNICIPALITY }}, {{ C.PROVINCE }}. All listings shown are clearly-labelled sample data.</p>
+        <p>{{ APP_TAGLINE }}. An accommodation search and management platform for {{ C.MUNICIPALITY }}, {{ C.PROVINCE }}.</p>
       </div>
       <div>
         <h4>Explore</h4>

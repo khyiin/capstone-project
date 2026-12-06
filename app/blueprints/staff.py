@@ -24,13 +24,11 @@ from .. import constants as C
 from ..extensions import db
 from ..forms import (
     PasswordChangeForm,
-    PaymentRecordForm,
     ProfileForm,
 )
 from ..models import (
     Notification,
     Payment,
-    PaymentTransaction,
     Property,
     PropertyStaff,
     RentalAgreement,
@@ -178,10 +176,13 @@ def reservation_detail(reservation_id):
     if not _can("can_view_reservations"):
         abort(403)
     reservation = _reservation_or_404(reservation_id)
+    room = reservation.room
     return render_template(
         "staff/reservation_detail.html",
         reservation=reservation,
-        room_available=bool(reservation.room and reservation.room.open_slots > 0),
+        room_available=bool(
+            room and room.is_reservable and max(1, int(reservation.occupants or 1)) <= room.open_slots
+        ),
         can_approve=_can("can_approve_reservations"),
     )
 
@@ -216,8 +217,19 @@ def reservation_decide(reservation_id):
     if action == "approve":
         room_id = reservation.room_id
         room = db.session.get(Room, room_id) if room_id else None
-        if room is None or room.property_id != reservation.property_id or room.open_slots <= 0:
-            flash("Please assign a room that currently has an open slot.", "error")
+        requested = max(1, int(reservation.occupants or 1))
+        if room is None or room.property_id != reservation.property_id:
+            flash("Please assign a valid room for this reservation.", "error")
+            return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+        if not room.is_reservable:
+            flash("That room is no longer available for new reservations.", "error")
+            return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+        if requested > room.open_slots:
+            flash(
+                f"Room {room.room_number} has only {room.open_slots} open slot(s) left, "
+                f"but this request needs {requested}.",
+                "error",
+            )
             return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
 
         rent = float(room.monthly_price)
@@ -243,7 +255,7 @@ def reservation_decide(reservation_id):
         ))
         db.session.flush()
 
-        room.status = C.ROOM_STATUS_OCCUPIED if room.is_full else room.status
+        room.sync_status()
         reservation.status = C.RESERVATION_APPROVED
         reservation.assigned_room_id = room.id
         reservation.reviewed_by_id = current_user.id
@@ -354,42 +366,13 @@ def payments():
     )
 
 
-@staff_bp.route("/payments/<int:payment_id>", methods=["GET", "POST"])
+@staff_bp.route("/payments/<int:payment_id>")
 @staff_required
 def payment_detail(payment_id):
     if not _can("can_record_payments"):
         abort(403)
     payment = _payment_or_404(payment_id)
-    form = PaymentRecordForm()
-
-    if form.validate_on_submit():
-        amount = float(form.amount.data)
-        transaction = PaymentTransaction(
-            payment_id=payment.id,
-            tenant_id=payment.tenant_id,
-            property_id=payment.property_id,
-            provider=form.provider.data,
-            method=form.provider.data,
-            amount=amount,
-            status=C.TX_PAID,
-            reference_no=(form.reference_no.data or "").strip() or f"OR-{datetime.utcnow():%y%m%d%H%M%S}",
-            paid_at=datetime.combine(form.paid_at.data, datetime.min.time()) if form.paid_at.data else datetime.utcnow(),
-            recorded_by_id=current_user.id,
-            notes=(form.notes.data or "").strip() or None,
-        )
-        db.session.add(transaction)
-        db.session.flush()
-        payment.recalculate()
-        notify(payment.tenant_id, "Payment recorded",
-               message=f"A payment of PHP {amount:,.2f} was recorded for {payment.period_label or payment.billing_period}.",
-               category="payment", link=url_for("seeker.payments"), commit=False)
-        record_activity("record_payment", entity_type="payment", entity_id=payment.id,
-                        description=f"Recorded PHP {amount:,.2f} for {payment.period_label or payment.billing_period}.", commit=False)
-        db.session.commit()
-        flash("Payment recorded.", "success")
-        return redirect(url_for("staff.payment_detail", payment_id=payment.id))
-
-    return render_template("staff/payment_detail.html", payment=payment, form=form)
+    return render_template("staff/payment_detail.html", payment=payment)
 
 
 # ---------------------------------------------------------------------------

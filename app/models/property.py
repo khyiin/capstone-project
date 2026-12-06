@@ -110,7 +110,7 @@ class Property(TimestampMixin, db.Model):
 
     @property
     def available_rooms(self) -> list["Room"]:
-        return [r for r in self.rooms if r.status == C.ROOM_STATUS_AVAILABLE and r.open_slots > 0]
+        return [r for r in self.rooms if r.is_reservable]
 
     @property
     def reservable_room(self) -> "Room | None":
@@ -253,9 +253,16 @@ class Room(TimestampMixin, db.Model):
 
     @property
     def open_slots(self) -> int:
+        """Remaining slots, derived from real occupancy.
+
+        Only an administrative block (maintenance / unavailable) zeroes the
+        count. The stored "occupied" status is *not* used here on purpose, so a
+        room that still has free slots is never hidden just because its status
+        field is stale.
+        """
         if self.status in (C.ROOM_STATUS_MAINTENANCE, C.ROOM_STATUS_UNAVAILABLE):
             return 0
-        return max(0, self.capacity - self.occupied_slots)
+        return max(0, int(self.capacity or 0) - self.occupied_slots)
 
     @property
     def is_full(self) -> bool:
@@ -263,17 +270,34 @@ class Room(TimestampMixin, db.Model):
 
     @property
     def is_reservable(self) -> bool:
-        return self.status == C.ROOM_STATUS_AVAILABLE and self.open_slots > 0
+        """Whether this room can still receive a reservation request.
+
+        Availability is derived from capacity minus approved occupants. A room
+        is only unavailable when it is administratively blocked or every slot
+        has been allocated; a partially occupied shared room stays bookable.
+        """
+        if self.status in (C.ROOM_STATUS_MAINTENANCE, C.ROOM_STATUS_UNAVAILABLE):
+            return False
+        return self.open_slots > 0
 
     @property
     def availability_label(self) -> str:
-        if self.is_reservable:
-            return "Available"
         if self.status == C.ROOM_STATUS_MAINTENANCE:
             return "Under maintenance"
         if self.status == C.ROOM_STATUS_UNAVAILABLE:
             return "Unavailable"
-        return "Occupied"
+        return "Available" if self.is_reservable else "Occupied"
+
+    def sync_status(self) -> None:
+        """Align the stored status with real occupancy.
+
+        Keeps administrative blocks (maintenance / unavailable) untouched;
+        otherwise flips the room to "occupied" only when every slot is filled,
+        and back to "available" as soon as a slot frees up.
+        """
+        if self.status in (C.ROOM_STATUS_MAINTENANCE, C.ROOM_STATUS_UNAVAILABLE):
+            return
+        self.status = C.ROOM_STATUS_OCCUPIED if self.is_full else C.ROOM_STATUS_AVAILABLE
 
     @property
     def availability_tone(self) -> str:

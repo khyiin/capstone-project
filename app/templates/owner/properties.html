@@ -1,5 +1,5 @@
 {% extends "layouts/owner.html" %}
-{% from "partials/macros.html" import icon, badge, empty_state, sample_flag %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
 {% block title %}Listings - {{ APP_NAME }}{% endblock %}
 {% block topbar_title %}Listings{% endblock %}
 {% block page_title %}My properties{% endblock %}
@@ -29,7 +29,6 @@
       <div>
         <span class="badge badge-navy">{{ section.property.type_label }}</span>
         {% if not section.property.is_active %}<span class="badge badge-muted">Unpublished</span>{% endif %}
-        {% if section.property.is_sample %}{{ sample_flag() }}{% endif %}
         <h2 class="mb-0 mt-1">{{ section.property.name }}</h2>
         <div class="muted" style="font-size:.86rem">{{ section.property.location_label }} &middot; {{ section.rooms | length }} room(s) shown</div>
       </div>
