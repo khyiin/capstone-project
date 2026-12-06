@@ -1,147 +1,544 @@
 {% extends layout %}
-{% from "partials/macros.html" import icon, empty_state %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
 {% set dash = current_user.is_authenticated and current_user.is_seeker %}
-{% block title %}Compare favorites - {{ APP_NAME }}{% endblock %}
-{% block page_title %}Compare favorites{% endblock %}
-{% block page_sub %}<p class="sub">Look at up to three of your saved places side by side.</p>{% endblock %}
+{% block title %}Compare properties - {{ APP_NAME }}{% endblock %}
+{% block page_title %}Property comparison{% endblock %}
+{% block page_sub %}<p class="sub">Comprehensive side-by-side analysis of your saved places.</p>{% endblock %}
 {% block page_actions %}
-  <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('heart', 'icon icon-sm') }} Back to favorites</a>
+  <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to favorites</a>
+{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 {% endblock %}
 
 {% block content %}
-<div class="{{ '' if dash else 'container' }}" {% if not dash %}style="padding-top:1.75rem;padding-bottom:1rem"{% endif %}>
+<div class="{{ '' if dash else 'container' }}" {% if not dash %}style="padding-top:1.75rem;padding-bottom:2rem"{% endif %}>
 
-  {% if not dash %}
-  <div class="page-head">
-    <div>
-      <div class="breadcrumb"><a href="{{ url_for('main.index') }}">Home</a> <span>/</span> <span>Compare</span></div>
-      <h1>Compare favorites</h1>
-      <p class="sub">Pick two or three of your saved places to compare rent, capacity, amenities and house policies.</p>
+{% if not dash %}
+<div class="page-head">
+  <div>
+    <div class="breadcrumb"><a href="{{ url_for('main.index') }}">Home</a> <span>/</span> <span>Compare</span></div>
+    <h1>Property comparison</h1>
+  </div>
+</div>
+{% endif %}
+
+{% if items %}
+
+{# ═══════════════════════════════════════════════════════════════
+   Pre-compute all comparison metrics
+   ═══════════════════════════════════════════════════════════════ #}
+{% set rents       = items | map(attribute='cheapest') | list %}
+{% set min_rent    = rents | min %}
+{% set max_rent    = rents | max %}
+{% set avail_list  = items | map(attribute='property') | map(attribute='available_room_count') | list %}
+{% set max_avail   = avail_list | max %}
+{% set cap_list    = items | map(attribute='property') | map(attribute='total_capacity') | list %}
+{% set max_cap     = cap_list | max %}
+{% set amen_counts = items | map(attribute='amenities') | map('length') | list %}
+{% set max_amen    = amen_counts | max if amen_counts else 1 %}
+{% set n           = items | length %}
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 1 — Property hero cards
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="cmp-hero mb-4" style="--cmp-cols:{{ n }}">
+  {% for it in items %}
+  <div class="cmp-hero-card {% if it.cheapest == min_rent and n > 1 %}cmp-hero-card--winner{% endif %}">
+    {% if it.cheapest == min_rent and n > 1 %}
+    <div class="cmp-winner-banner">{{ icon('star', 'icon icon-sm') }} Best value</div>
+    {% endif %}
+    <div class="cmp-hero-photo">
+      {% if it.property.primary_photo %}
+      <img src="{{ it.property.primary_photo }}" alt="{{ it.property.name }}">
+      {% else %}
+      <div class="cmp-hero-photo-fallback">{{ icon('image', 'icon-xl') }}</div>
+      {% endif %}
+    </div>
+    <div class="cmp-hero-body">
+      <div class="badge badge-navy mb-1">{{ it.property.type_label }}</div>
+      <h2 class="cmp-hero-name">
+        <a href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">{{ it.property.name }}</a>
+      </h2>
+      <div class="cmp-hero-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ it.property.location_label }}</div>
+      <div class="cmp-hero-price">
+        {{ it.cheapest | peso }}
+        <span class="cmp-hero-price-unit">/month</span>
+      </div>
+      {% if it.cheapest == min_rent and n > 1 %}
+      <div class="cmp-badge-row mt-1">
+        <span class="cmp-badge-win">{{ icon('trending-down', 'icon icon-sm') }} Lowest rent</span>
+      </div>
+      {% endif %}
+      {% if it.property.available_room_count == max_avail and max_avail > 0 and n > 1 %}
+      <div class="cmp-badge-row mt-1">
+        <span class="cmp-badge-win">{{ icon('door-open', 'icon icon-sm') }} Most rooms available</span>
+      </div>
+      {% endif %}
+      <div class="cmp-availability mt-2">
+        {% if it.property.availability_label == 'Available' %}
+        <span class="cmp-avail-dot cmp-avail-dot--ok"></span> Available now
+        {% else %}
+        <span class="cmp-avail-dot cmp-avail-dot--no"></span> {{ it.property.availability_label }}
+        {% endif %}
+      </div>
+      <div class="row-center wrap mt-2" style="gap:.4rem">
+        <a class="btn btn-sm" href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">{{ icon('eye', 'icon icon-sm') }} View</a>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('seeker.compare_page', ids=(items | map(attribute='property') | map(attribute='id') | reject('equalto', it.property.id) | join(','))) }}">{{ icon('x', 'icon icon-sm') }} Remove</a>
+      </div>
     </div>
   </div>
-  {% endif %}
+  {% endfor %}
+</div>
 
-  {% if items %}
-  {% set rents = items | map(attribute='cheapest') | list %}
-  {% set max_rent = rents | max %}
-  {% set avail_list = items | map(attribute='property') | map(attribute='available_room_count') | list %}
-  {% set max_avail = avail_list | max %}
-  {% set cap_list = items | map(attribute='property') | map(attribute='total_capacity') | list %}
-  {% set max_cap = cap_list | max %}
-  {% set min_price = rents | min %}
-
-  <div class="grid grid-3 mb-3">
-    <div class="card chart-card">
-      <div class="card-header"><h2>{{ icon('wallet', 'icon') }} Monthly rent</h2><span class="muted" style="font-size:.78rem">lower is better</span></div>
-      <div class="card-body">
-        {% for it in items %}
-        <div class="chart-row">
-          <div class="chart-label">{{ it.property.name }}</div>
-          <div class="chart-track">
-            <div class="chart-bar {{ 'chart-bar-best' if it.cheapest == min_price }}" style="width: {{ (it.cheapest / max_rent * 100) if max_rent else 0 }}%"></div>
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 2 — Key metric score rings
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="card mb-4">
+  <div class="card-header">
+    <h3>{{ icon('gauge', 'icon') }} At a glance</h3>
+    <span class="muted" style="font-size:.78rem">Colour indicates relative standing among selected properties</span>
+  </div>
+  <div class="card-body">
+    <div class="cmp-glance-grid" style="--cmp-cols:{{ n }}">
+      {% set glance_metrics = [
+        ('Monthly rent',   'peso',  'lower',  'wallet'),
+        ('Available rooms','count', 'higher', 'door-open'),
+        ('Total capacity', 'count', 'higher', 'users'),
+        ('Amenities',      'count', 'higher', 'sparkles'),
+      ] %}
+      {% for metric_label, metric_fmt, metric_dir, metric_icon in glance_metrics %}
+      <div class="cmp-glance-section">
+        <div class="cmp-glance-label">{{ icon(metric_icon, 'icon icon-sm') }} {{ metric_label }}</div>
+        <div class="cmp-glance-cells">
+          {% for it in items %}
+            {% if metric_label == 'Monthly rent' %}
+              {% set val     = it.cheapest %}
+              {% set best    = val == min_rent %}
+              {% set worst   = val == max_rent and max_rent != min_rent %}
+              {% set display = val | peso %}
+              {% set pct     = ((min_rent / val) * 100) | round | int if val else 0 %}
+            {% elif metric_label == 'Available rooms' %}
+              {% set val     = it.property.available_room_count %}
+              {% set best    = val == max_avail %}
+              {% set worst   = val == (avail_list | min) and (avail_list | min) != max_avail %}
+              {% set display = val ~ ' room(s)' %}
+              {% set pct     = ((val / max_avail) * 100) | round | int if max_avail else 0 %}
+            {% elif metric_label == 'Total capacity' %}
+              {% set val     = it.property.total_capacity %}
+              {% set best    = val == max_cap %}
+              {% set worst   = val == (cap_list | min) and (cap_list | min) != max_cap %}
+              {% set display = val ~ ' occupant(s)' %}
+              {% set pct     = ((val / max_cap) * 100) | round | int if max_cap else 0 %}
+            {% else %}
+              {% set val     = it.amenities | length %}
+              {% set best    = val == max_amen %}
+              {% set worst   = val == (amen_counts | min) and (amen_counts | min) != max_amen %}
+              {% set display = val ~ (' amenity' if val == 1 else ' amenities') %}
+              {% set pct     = ((val / max_amen) * 100) | round | int if max_amen else 0 %}
+            {% endif %}
+            {% set ring_cls = 'cmp-ring--best' if (best and n > 1) else ('cmp-ring--worst' if (worst and n > 1) else 'cmp-ring--mid') %}
+          <div class="cmp-glance-cell">
+            <div class="cmp-ring {{ ring_cls }}" style="--pct:{{ pct if n > 1 else 70 }}">
+              <span>{{ pct if n > 1 else '—' }}%</span>
+            </div>
+            <div class="cmp-glance-val">{{ display }}</div>
+            {% if best and n > 1 %}<div class="cmp-glance-tag cmp-glance-tag--best">Best</div>{% endif %}
+            {% if worst and n > 1 %}<div class="cmp-glance-tag cmp-glance-tag--low">Lower</div>{% endif %}
           </div>
-          <div class="chart-value">{{ it.cheapest | peso_short }}</div>
+          {% endfor %}
         </div>
-        {% endfor %}
       </div>
+      {% endfor %}
     </div>
+  </div>
+</div>
 
-    <div class="card chart-card">
-      <div class="card-header"><h2>{{ icon('door-open', 'icon') }} Available rooms</h2><span class="muted" style="font-size:.78rem">higher is better</span></div>
-      <div class="card-body">
-        {% for it in items %}
-        <div class="chart-row">
-          <div class="chart-label">{{ it.property.name }}</div>
-          <div class="chart-track">
-            <div class="chart-bar {{ 'chart-bar-best' if it.property.available_room_count == max_avail }}" style="width: {{ (it.property.available_room_count / max_avail * 100) if max_avail else 0 }}%"></div>
-          </div>
-          <div class="chart-value">{{ it.property.available_room_count }}</div>
-        </div>
-        {% endfor %}
-      </div>
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 3 — Radar chart (Chart.js) + bar charts
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="cmp-charts-row mb-4">
+
+  {# Radar chart #}
+  <div class="card cmp-radar-card">
+    <div class="card-header">
+      <h3>{{ icon('crosshair', 'icon') }} Overall profile</h3>
+      <span class="muted" style="font-size:.78rem">Normalised 0–100 across five dimensions</span>
     </div>
-
-    <div class="card chart-card">
-      <div class="card-header"><h2>{{ icon('users', 'icon') }} Total capacity</h2><span class="muted" style="font-size:.78rem">higher is better</span></div>
-      <div class="card-body">
-        {% for it in items %}
-        <div class="chart-row">
-          <div class="chart-label">{{ it.property.name }}</div>
-          <div class="chart-track">
-            <div class="chart-bar {{ 'chart-bar-best' if it.property.total_capacity == max_cap }}" style="width: {{ (it.property.total_capacity / max_cap * 100) if max_cap else 0 }}%"></div>
-          </div>
-          <div class="chart-value">{{ it.property.total_capacity }}</div>
-        </div>
-        {% endfor %}
-      </div>
+    <div class="card-body" style="display:flex;align-items:center;justify-content:center;padding:1rem">
+      <canvas id="radarChart" style="max-height:320px;max-width:400px"></canvas>
     </div>
   </div>
 
+  {# Bar charts column #}
+  <div class="cmp-bar-col">
+    {% set bar_specs = [
+      ('Monthly rent',   'rent',  'PHP', 'lower is better'),
+      ('Available rooms','avail', 'rooms', 'higher is better'),
+      ('Total capacity', 'cap',   'occupants', 'higher is better'),
+      ('Amenities',      'amen',  'listed', 'higher is better'),
+    ] %}
+    {% for blabel, bkey, bunit, bhint in bar_specs %}
+    <div class="card cmp-bar-card">
+      <div class="cmp-bar-header">
+        <span class="cmp-bar-title">{{ blabel }}</span>
+        <span class="muted" style="font-size:.72rem">{{ bhint }}</span>
+      </div>
+      {% for it in items %}
+        {% if bkey == 'rent' %}
+          {% set bval  = it.cheapest %}
+          {% set bdenom= max_rent if max_rent else 1 %}
+          {% set bbest = bval == min_rent and n > 1 %}
+          {% set bdisp = bval | peso %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% elif bkey == 'avail' %}
+          {% set bval  = it.property.available_room_count %}
+          {% set bdenom= max_avail if max_avail else 1 %}
+          {% set bbest = bval == max_avail and n > 1 %}
+          {% set bdisp = bval ~ ' ' ~ bunit %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% elif bkey == 'cap' %}
+          {% set bval  = it.property.total_capacity %}
+          {% set bdenom= max_cap if max_cap else 1 %}
+          {% set bbest = bval == max_cap and n > 1 %}
+          {% set bdisp = bval ~ ' ' ~ bunit %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% else %}
+          {% set bval  = it.amenities | length %}
+          {% set bdenom= max_amen if max_amen else 1 %}
+          {% set bbest = bval == max_amen and n > 1 %}
+          {% set bdisp = bval ~ ' ' ~ bunit %}
+          {% set bpct  = ((bval / bdenom) * 100) | round | int %}
+        {% endif %}
+      <div class="cmp-bar-row">
+        <div class="cmp-bar-prop">{{ it.property.name }}</div>
+        <div class="cmp-bar-track">
+          <div class="cmp-bar-fill {% if bbest %}cmp-bar-fill--best{% elif bkey == 'rent' %}cmp-bar-fill--warn{% endif %}"
+               style="width:{{ bpct }}%">
+          </div>
+        </div>
+        <div class="cmp-bar-val {% if bbest %}cmp-bar-val--best{% endif %}">{{ bdisp }}{% if bbest %} ★{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 4 — Amenities overlap visual
+   ═══════════════════════════════════════════════════════════════ #}
+{% if all_amenities %}
+<div class="card mb-4">
+  <div class="card-header">
+    <h3>{{ icon('sparkles', 'icon') }} Amenities breakdown</h3>
+    <span class="muted" style="font-size:.78rem">{{ all_amenities | length }} unique amenity(ies) across selected properties</span>
+  </div>
+  <div class="card-body" style="padding:.75rem 1rem">
+    <div class="cmp-amen-grid" style="--cmp-cols:{{ n }}">
+      {# Column headers #}
+      <div class="cmp-amen-label-head"></div>
+      {% for it in items %}
+      <div class="cmp-amen-prop-head">{{ it.property.name }}</div>
+      {% endfor %}
+      {# Amenity rows #}
+      {% for amenity in all_amenities %}
+      <div class="cmp-amen-row-label">{{ amenity }}</div>
+      {% for it in items %}
+        {% if amenity in it.amenities %}
+        <div class="cmp-amen-cell cmp-amen-cell--yes" title="{{ it.property.name }} has {{ amenity }}">
+          {{ icon('check-circle-2', 'icon icon-sm') }}
+        </div>
+        {% else %}
+        <div class="cmp-amen-cell cmp-amen-cell--no" title="{{ it.property.name }} does not have {{ amenity }}">
+          {{ icon('minus', 'icon icon-sm') }}
+        </div>
+        {% endif %}
+      {% endfor %}
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 5 — Detailed comparison table
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="card mb-4">
+  <div class="card-header">
+    <h3>{{ icon('table-2', 'icon') }} Full comparison</h3>
+  </div>
   <div class="table-wrap">
-    <table class="compare-table">
+    <table class="cmp-full-table">
       <thead>
         <tr>
-          <th class="rowhead">Place</th>
+          <th class="cmp-ft-rowhead">Feature</th>
           {% for it in items %}
-          <th>
-            {% if it.property.primary_photo %}<img class="compare-thumb" src="{{ it.property.primary_photo }}" alt="{{ it.property.name }}" loading="lazy">{% endif %}
-            <a class="strong" href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">{{ it.property.name }}</a>
-            <div class="muted" style="font-size:.78rem">{{ icon('map-pin', 'icon icon-sm') }} {{ it.property.location_label }}</div>
-            <div class="row wrap mt-1" style="gap:.4rem">
-              <a class="btn btn-outline btn-sm" href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">View</a>
-              <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.compare_page', ids=(items | map(attribute='property') | map(attribute='id') | reject('equalto', it.property.id) | join(','))) }}">Remove</a>
-            </div>
+          <th class="cmp-ft-colhead {% if it.cheapest == min_rent and n > 1 %}cmp-ft-colhead--win{% endif %}">
+            {{ it.property.name }}
+            {% if it.cheapest == min_rent and n > 1 %}<br><span class="badge badge-success" style="margin-top:.3rem">Best value</span>{% endif %}
           </th>
           {% endfor %}
         </tr>
       </thead>
       <tbody>
+        <tr class="cmp-ft-section-row"><td colspan="{{ n + 1 }}">{{ icon('info', 'icon icon-sm') }} Basic information</td></tr>
         <tr>
-          <th class="rowhead">Monthly rent</th>
+          <td class="cmp-ft-rowhead">Monthly rent (from)</td>
           {% for it in items %}
-          <td class="{{ 'best' if it.cheapest == min_price }}">{{ it.cheapest | peso }}{% if it.cheapest == min_price %} <span class="badge badge-success">Lowest</span>{% endif %}</td>
+          <td class="{{ 'cmp-ft-best' if it.cheapest == min_rent and n > 1 }}">
+            <span class="cmp-ft-price">{{ it.cheapest | peso }}</span>
+            {% if it.cheapest == min_rent and n > 1 %}<span class="badge badge-success">Cheapest</span>{% endif %}
+          </td>
           {% endfor %}
         </tr>
         <tr>
-          <th class="rowhead">Type</th>
+          <td class="cmp-ft-rowhead">Accommodation type</td>
           {% for it in items %}<td>{{ it.property.type_label }}</td>{% endfor %}
         </tr>
         <tr>
-          <th class="rowhead">Barangay</th>
-          {% for it in items %}<td>{{ it.property.barangay }}</td>{% endfor %}
+          <td class="cmp-ft-rowhead">Barangay / location</td>
+          {% for it in items %}<td>{{ it.property.barangay }}, {{ it.property.city }}</td>{% endfor %}
         </tr>
         <tr>
-          <th class="rowhead">Available rooms</th>
-          {% for it in items %}<td>{{ it.property.available_room_count }}</td>{% endfor %}
-        </tr>
-        <tr>
-          <th class="rowhead">Total capacity</th>
-          {% for it in items %}<td>{{ it.property.total_capacity }} occupant(s)</td>{% endfor %}
-        </tr>
-        <tr>
-          <th class="rowhead">Rules &amp; policy</th>
+          <td class="cmp-ft-rowhead">Availability</td>
           {% for it in items %}
-          <td><div class="chip-list">{% for label in it.property.policy_summary %}<span class="chip chip-sm">{{ label }}</span>{% else %}<span class="muted">No restrictions listed</span>{% endfor %}</div></td>
+          <td>
+            {% if it.property.availability_label == 'Available' %}
+            <span class="cmp-status-ok">{{ icon('circle', 'icon icon-sm') }} Available</span>
+            {% else %}
+            <span class="cmp-status-no">{{ icon('circle', 'icon icon-sm') }} {{ it.property.availability_label }}</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Available rooms</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.property.available_room_count == max_avail and n > 1 }}">
+            {{ it.property.available_room_count }}
+            {% if it.property.available_room_count == max_avail and max_avail > 0 and n > 1 %}<span class="badge badge-success">Most</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Total capacity</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.property.total_capacity == max_cap and n > 1 }}">
+            {{ it.property.total_capacity }} occupant(s)
+            {% if it.property.total_capacity == max_cap and max_cap > 0 and n > 1 %}<span class="badge badge-success">Highest</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr class="cmp-ft-section-row"><td colspan="{{ n + 1 }}">{{ icon('sparkles', 'icon icon-sm') }} Amenities</td></tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Total amenities</td>
+          {% for it in items %}
+          <td class="{{ 'cmp-ft-best' if it.amenities | length == max_amen and n > 1 }}">
+            {{ it.amenities | length }}
+            {% if it.amenities | length == max_amen and max_amen > 0 and n > 1 %}<span class="badge badge-success">Most</span>{% endif %}
+          </td>
           {% endfor %}
         </tr>
         {% for amenity in all_amenities %}
         <tr>
-          <th class="rowhead">{{ amenity }}</th>
+          <td class="cmp-ft-rowhead cmp-ft-rowhead--amen">{{ amenity }}</td>
           {% for it in items %}
-          <td>{% if amenity in it.amenities %}{{ icon('check', 'icon icon-sm') }} <span class="best">Yes</span>{% else %}<span class="muted">{{ icon('minus', 'icon icon-sm') }} No</span>{% endif %}</td>
+          <td class="cmp-ft-amen-cell">
+            {% if amenity in it.amenities %}
+            <span class="cmp-ft-yes">{{ icon('check-circle-2', 'icon icon-sm') }}</span>
+            {% else %}
+            <span class="cmp-ft-no">{{ icon('x-circle', 'icon icon-sm') }}</span>
+            {% endif %}
+          </td>
           {% endfor %}
         </tr>
         {% endfor %}
+        <tr class="cmp-ft-section-row"><td colspan="{{ n + 1 }}">{{ icon('scroll-text', 'icon icon-sm') }} Rules &amp; policy</td></tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Allowed</td>
+          {% for it in items %}
+          <td>
+            {% if it.property.policy_allowed %}
+            <div class="chip-list">{% for label in it.property.policy_allowed %}<span class="chip chip-sm chip-ok">{{ label }}</span>{% endfor %}</div>
+            {% else %}<span class="muted" style="font-size:.8rem">None specified</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="cmp-ft-rowhead">Restrictions</td>
+          {% for it in items %}
+          <td>
+            {% if it.property.policy_restricted %}
+            <div class="chip-list">{% for label in it.property.policy_restricted %}<span class="chip chip-sm chip-no">{{ label }}</span>{% endfor %}</div>
+            {% else %}<span class="cmp-ft-yes" style="font-size:.82rem">{{ icon('check-circle-2', 'icon icon-sm') }} No restrictions</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
       </tbody>
     </table>
   </div>
+</div>
 
-  <div class="row mt-3">
-    <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to favorites</a>
+{# ═══════════════════════════════════════════════════════════════
+   SECTION 6 — Summary recommendation cards
+   ═══════════════════════════════════════════════════════════════ #}
+<div class="card mb-3">
+  <div class="card-header">
+    <h3>{{ icon('lightbulb', 'icon') }} Summary &amp; highlights</h3>
+    <span class="muted" style="font-size:.78rem">Based on actual property data</span>
   </div>
-  {% else %}
-  {{ empty_state('Nothing to compare yet', 'Save places with the heart button, then select them in your favorites to compare side by side.', 'columns-3') }}
-  <div class="row mt-2"><a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Find rentals</a></div>
-  {% endif %}
+  <div class="card-body">
+    <div class="cmp-summary-grid" style="--cmp-cols:{{ n }}">
+      {% for it in items %}
+      <div class="cmp-summary-card {% if it.cheapest == min_rent and n > 1 %}cmp-summary-card--winner{% endif %}">
+        {% if it.cheapest == min_rent and n > 1 %}
+        <div class="cmp-summary-crown">{{ icon('star', 'icon icon-sm') }} Top pick</div>
+        {% endif %}
+        <div class="cmp-summary-name">{{ it.property.name }}</div>
+        <div class="cmp-summary-loc">{{ icon('map-pin', 'icon icon-sm') }} {{ it.property.barangay }}</div>
+        <div class="cmp-summary-items">
+          {% if it.cheapest == min_rent and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Most affordable ({{ it.cheapest | peso }}/mo)</div>
+          {% elif it.cheapest == max_rent and max_rent != min_rent and n > 1 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} Highest rent ({{ it.cheapest | peso }}/mo)</div>
+          {% endif %}
+          {% if it.property.available_room_count == max_avail and max_avail > 0 and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Most rooms available ({{ it.property.available_room_count }})</div>
+          {% elif it.property.available_room_count == 0 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} No rooms currently available</div>
+          {% endif %}
+          {% if it.amenities | length == max_amen and max_amen > 0 and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Most amenities ({{ it.amenities | length }})</div>
+          {% elif it.amenities | length == 0 %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} No amenities listed</div>
+          {% endif %}
+          {% if it.property.total_capacity == max_cap and max_cap > 0 and n > 1 %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Largest capacity ({{ it.property.total_capacity }} occupants)</div>
+          {% endif %}
+          {% if not it.property.policy_restricted %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} No listed restrictions</div>
+          {% endif %}
+          {% if it.property.availability_label == 'Available' %}
+          <div class="cmp-si cmp-si--pro">{{ icon('check-circle-2', 'icon icon-sm') }} Available for reservation</div>
+          {% else %}
+          <div class="cmp-si cmp-si--con">{{ icon('alert-circle', 'icon icon-sm') }} Currently {{ it.property.availability_label | lower }}</div>
+          {% endif %}
+        </div>
+        <a class="btn btn-outline btn-sm btn-block mt-2"
+           href="{{ url_for('seeker.property_detail', property_id=it.property.id) }}">
+          {{ icon('eye', 'icon icon-sm') }} View full details
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="muted mt-3" style="font-size:.76rem">
+      {{ icon('info', 'icon icon-sm') }}
+      Highlights and comparisons are based solely on data provided by property owners.
+      Always visit the room in person before making a decision.
+    </p>
+  </div>
+</div>
+
+<div class="row mt-2">
+  <a class="btn btn-outline" href="{{ url_for('seeker.favorites') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to favorites</a>
+</div>
+
+{# ═══════════════════════════════════════════════════════════════
+   Chart.js radar chart data
+   ═══════════════════════════════════════════════════════════════ #}
+<script>
+(function () {
+  var PALETTE = ['#17446f', '#3273b5', '#1f7a52', '#b32929', '#9a6407'];
+
+  /* Normalise values 0-100 for the radar axes */
+  function normLower(val, max) { return max > 0 ? Math.round((1 - (val - 0) / (max - 0 + 0.001)) * 100) : 50; }
+  function normHigher(val, max) { return max > 0 ? Math.round((val / max) * 100) : 0; }
+
+  var items = [
+    {% for it in items %}
+    {
+      label: {{ it.property.name | tojson }},
+      rent:  {{ it.cheapest }},
+      avail: {{ it.property.available_room_count }},
+      cap:   {{ it.property.total_capacity }},
+      amen:  {{ it.amenities | length }},
+      noRestrict: {{ 1 if not it.property.policy_restricted else 0 }},
+    },
+    {% endfor %}
+  ];
+
+  var maxRent  = {{ max_rent or 1 }};
+  var maxAvail = {{ max_avail or 1 }};
+  var maxCap   = {{ max_cap or 1 }};
+  var maxAmen  = {{ max_amen or 1 }};
+
+  var datasets = items.map(function (it, i) {
+    return {
+      label: it.label,
+      data: [
+        normLower(it.rent, maxRent),
+        normHigher(it.avail, maxAvail),
+        normHigher(it.cap, maxCap),
+        normHigher(it.amen, maxAmen),
+        it.noRestrict * 100,
+      ],
+      backgroundColor: PALETTE[i % PALETTE.length] + '33',
+      borderColor: PALETTE[i % PALETTE.length],
+      borderWidth: 2,
+      pointBackgroundColor: PALETTE[i % PALETTE.length],
+      pointRadius: 4,
+    };
+  });
+
+  var ctx = document.getElementById('radarChart');
+  if (ctx) {
+    new Chart(ctx, {
+      type: 'radar',
+      data: {
+        labels: ['Rent value', 'Availability', 'Capacity', 'Amenities', 'No restrictions'],
+        datasets: datasets,
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { font: { family: 'Poppins, sans-serif', size: 11 }, padding: 14 },
+          },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                return ctx.dataset.label + ': ' + ctx.raw + ' / 100';
+              },
+            },
+          },
+        },
+        scales: {
+          r: {
+            beginAtZero: true,
+            max: 100,
+            ticks: { stepSize: 25, font: { size: 10, family: 'Poppins, sans-serif' }, backdropColor: 'transparent' },
+            pointLabels: { font: { size: 11, family: 'Poppins, sans-serif' }, color: '#23394f' },
+            grid: { color: '#e1e9f3' },
+            angleLines: { color: '#e1e9f3' },
+          },
+        },
+      },
+    });
+  }
+})();
+</script>
+
+{% else %}
+{{ empty_state('Nothing to compare yet', 'Save places with the heart button, then select two or more in your favorites to compare side by side.', 'columns-3') }}
+<div class="row mt-2">
+  <a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Browse listings</a>
+</div>
+{% endif %}
+
 </div>
 {% endblock %}

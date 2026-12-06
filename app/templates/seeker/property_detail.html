@@ -25,16 +25,19 @@
       <div class="card">
         <div class="card-body">
           <div class="detail-photo">
-            {% if prop.primary_photo %}
+            {% if room and room.photos %}
+            <img class="photo-main" src="{{ room.photos[0].url }}" alt="Room {{ room.room_number }} - {{ prop.name }}">
+            {% elif prop.primary_photo %}
             <img class="photo-main" src="{{ prop.primary_photo }}" alt="{{ prop.name }}">
             {% else %}
             <div class="map-fallback photo-main" style="aspect-ratio:16/10">{{ icon('image', 'icon-xl') }}<span>No photo provided</span></div>
             {% endif %}
             {{ favorite_button(prop) }}
           </div>
-          {% if prop.photos | length > 1 %}
+          {% set gallery_photos = (room.photos if room and room.photos else prop.photos) %}
+          {% if gallery_photos | length > 1 %}
           <div class="gallery mt-2">
-            {% for photo in prop.photos %}<img src="{{ photo.url }}" alt="{{ photo.caption or prop.name }}" loading="lazy">{% endfor %}
+            {% for photo in gallery_photos %}<img src="{{ photo.url }}" alt="{{ prop.name }}" loading="lazy">{% endfor %}
           </div>
           {% endif %}
         </div>
@@ -68,34 +71,35 @@
       {% if other_rooms %}
       <div class="card">
         <div class="card-header">
-          <h3>{{ icon('door-open', 'icon') }} Other rooms at {{ prop.name }}</h3>
+          <h3>{{ icon('door-open', 'icon') }} Available rooms at {{ prop.name }}</h3>
           <span class="badge badge-outline">{{ other_rooms | length }}</span>
         </div>
-        <div class="grid grid-2 card-body">
-          {% for other in other_rooms %}
-          <article class="card">
-            <div class="card-body">
-              <div class="row-between wrap">
-                <h3 class="mb-0">Room {{ other.room_number }}</h3>
-                {{ badge(other.availability_label, other.availability_tone) }}
+        <div class="card-body" style="padding:.75rem">
+          <div class="avail-rooms-list">
+            {% for other in other_rooms %}
+            <div class="avail-room-row">
+              <div class="avail-room-img">
+                {% if other.photos %}
+                <img src="{{ other.photos[0].url }}" alt="Room {{ other.room_number }}">
+                {% elif prop.primary_photo %}
+                <img src="{{ prop.primary_photo }}" alt="{{ prop.name }}">
+                {% else %}
+                <div class="avail-room-img-fallback">{{ icon('image', 'icon icon-sm') }}</div>
+                {% endif %}
               </div>
-              <div class="muted mt-1">{{ other.floor or 'Floor not specified' }} &middot; {{ prop.type_label }}</div>
-              <div class="strong mt-1">{{ other.monthly_price | peso }} / month</div>
-              <div class="muted" style="font-size:.82rem">{{ other.open_slots }} slot(s) open of {{ other.capacity }}</div>
-              {% if other.id in other_room_scores %}
-              <div class="row-center mt-2" style="gap:.65rem;align-items:flex-start">
-                {{ score_ring(other_room_scores[other.id], 'sm') }}
-                <div class="muted" style="font-size:.78rem">{{ other_room_scores[other.id].summary }}</div>
+              <div class="avail-room-info">
+                <span class="avail-room-num">Room {{ other.room_number }}</span>
+                <span class="avail-room-meta">{{ icon('users', 'icon icon-sm') }} {{ other.occupied_slots }}/{{ other.capacity }}</span>
+                <span class="avail-room-price">{{ other.monthly_price | peso }}/mo</span>
               </div>
-              {% endif %}
-              {% if other.is_reservable %}
-              <a class="btn btn-outline btn-sm btn-block mt-2" href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=other.id) }}">{{ icon('external-link', 'icon icon-sm') }} Visit this room</a>
-              {% else %}
-              <button class="btn btn-outline btn-sm btn-block mt-2" type="button" disabled>{{ other.availability_label }}</button>
-              {% endif %}
+              <a class="avail-room-visit btn btn-outline btn-sm"
+                 href="{{ url_for('seeker.property_detail', property_id=prop.id, room_id=other.id) }}"
+                 title="Visit Room {{ other.room_number }}">
+                {{ icon('arrow-right', 'icon icon-sm') }} Visit
+              </a>
             </div>
-          </article>
-          {% endfor %}
+            {% endfor %}
+          </div>
         </div>
       </div>
       {% endif %}
@@ -194,9 +198,15 @@
           {% else %}
           <form method="post" action="{{ url_for('seeker.reservation_create', property_id=prop.id, room_id=room.id) }}">
             {{ form.hidden_tag() }}
-            <div class="grid grid-2">
-              {{ render_field(form.occupants) }}
-              {{ render_field(form.stay_duration_months) }}
+            <div class="field mb-2">
+              <label class="label">Number of occupants</label>
+              <input class="input" type="number" name="occupants" value="{{ room.capacity }}" min="{{ room.capacity }}" max="{{ room.capacity }}" readonly style="background:var(--surface-alt);cursor:not-allowed;">
+              <div class="help">Fixed to this room's registered capacity of {{ room.capacity }} occupant(s).</div>
+            </div>
+            <div class="field mb-2">
+              <label class="label">Length of stay (months)</label>
+              <input class="input" type="number" name="stay_duration_months" value="{{ form.stay_duration_months.data or 1 }}" min="1" max="120" placeholder="e.g. 6">
+              <div class="help">Enter how many months you plan to stay.</div>
             </div>
             {{ render_field(form.move_in_date) }}
             {{ render_field(form.contact_phone, placeholder='e.g. 0917 000 0000') }}

@@ -18,20 +18,16 @@
   </div>
   {% endif %}
 
-  {# One connected search-and-filter card: keyword, type and advanced filters
-     all live in a single form so the flow never feels split. #}
-  <form class="discover-search mb-3" method="get" action="{{ url_for('seeker.search') }}">
-    <div class="discover-search-bar">
-      <span class="discover-search-icon">{{ icon('search') }}</span>
-      <input class="input discover-search-input" type="search" name="q" value="{{ filters.q }}"
-             placeholder="Search by name, barangay, or landmark...">
-      <button class="btn discover-search-go" type="submit">{{ icon('search', 'icon icon-sm') }} <span class="nowrap">Search</span></button>
-      <button class="btn btn-outline discover-search-toggle" type="button" data-filter-toggle aria-expanded="false">
-        {{ icon('sliders-horizontal', 'icon icon-sm') }} <span class="nowrap">Filters{% if filters.barangay or filters.min_price or filters.max_price or filters.room_capacity or filters.destination_id %} (active){% endif %}</span>
-      </button>
-    </div>
-
-    <div class="type-pills" role="group" aria-label="Filter by accommodation type">
+  {# Accommodation type pills — outside the search bar container #}
+  <form id="type-pill-form" method="get" action="{{ url_for('seeker.search') }}">
+    {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+    {% if filters.barangay %}<input type="hidden" name="barangay" value="{{ filters.barangay }}">{% endif %}
+    {% if filters.min_price %}<input type="hidden" name="min_price" value="{{ filters.min_price }}">{% endif %}
+    {% if filters.max_price %}<input type="hidden" name="max_price" value="{{ filters.max_price }}">{% endif %}
+    {% if filters.room_capacity %}<input type="hidden" name="room_capacity" value="{{ filters.room_capacity }}">{% endif %}
+    {% if filters.destination_id %}<input type="hidden" name="destination_id" value="{{ filters.destination_id }}">{% endif %}
+    {% if filters.max_distance_km %}<input type="hidden" name="max_distance_km" value="{{ filters.max_distance_km }}">{% endif %}
+    <div class="type-pills mb-2" role="group" aria-label="Filter by accommodation type">
       <label class="type-pill {{ 'active' if not filters.accommodation_type }}">
         <input type="radio" name="accommodation_type" value="" data-autosubmit {{ 'checked' if not filters.accommodation_type }}>
         {{ icon('layout-grid', 'icon icon-sm') }} All types
@@ -42,6 +38,20 @@
         {{ icon(type_icons.get(value, 'house'), 'icon icon-sm') }} {{ label }}
       </label>
       {% endfor %}
+    </div>
+  </form>
+
+  {# Search and advanced filter card #}
+  <form class="discover-search mb-3" method="get" action="{{ url_for('seeker.search') }}">
+    <div class="discover-search-bar">
+      <span class="discover-search-icon">{{ icon('search') }}</span>
+      <input class="input discover-search-input" type="search" name="q" value="{{ filters.q }}"
+             placeholder="Search by name, barangay, or landmark...">
+      <input type="hidden" name="accommodation_type" value="{{ filters.accommodation_type }}">
+      <button class="btn discover-search-go" type="submit">{{ icon('search', 'icon icon-sm') }} <span class="nowrap">Search</span></button>
+      <button class="btn btn-outline discover-search-toggle" type="button" data-filter-toggle aria-expanded="false">
+        {{ icon('sliders-horizontal', 'icon icon-sm') }} <span class="nowrap">Filters{% if filters.barangay or filters.min_price or filters.max_price or filters.room_capacity or filters.destination_id %} (active){% endif %}</span>
+      </button>
     </div>
 
     <div class="discover-search-extra" data-filter-panel hidden>
@@ -96,32 +106,76 @@
   </div>
   {% endif %}
 
-  {% if pref %}
+  {# Preference notice — only shown when results are displayed after a search #}
+  {% if pref and has_searched and groups %}
   <div class="notice mb-2 row-center wrap">
     {{ icon('sliders-horizontal') }}
-    <span class="grow">Results include your default preference (facilities and rules &amp; policy).</span>
+    <span class="grow">These results include your default preference (facilities and rules &amp; policy).</span>
     <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.preferences') }}">Edit</a>
     <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.search', q=filters.q or none, barangay=filters.barangay or none, accommodation_type=filters.accommodation_type or none, ignore_pref=1) }}">Ignore for this search</a>
   </div>
   {% endif %}
 
   {% if groups %}
+    {% if has_searched %}
     <div class="row-between mb-2 wrap">
       <span class="muted">{{ total }} listing(s) across {{ groups | length }} barangay(s).</span>
     </div>
+    {% endif %}
+
     {% for name, props in groups.items() %}
     <div class="browse-group">
       <div class="browse-group-head">
         <h2>{{ icon('map-pin', 'icon') }} {{ name }}</h2>
         <span class="muted" style="font-size:.85rem">{{ props | length }} listing(s)</span>
       </div>
-      <div class="grid grid-3">
-        {% for entry in props %}{{ property_card(entry['property'], score=entry['score'], room=entry['room']) }}{% endfor %}
+      {# Horizontal scrollable rail with arrow navigation #}
+      <div class="browse-rail-wrap" data-rail-wrap>
+        <button class="rail-nav rail-prev" type="button" data-rail-prev aria-label="Scroll left">
+          {{ icon('chevron-left', 'icon') }}
+        </button>
+        <div class="browse-rail" data-rail>
+          {% for entry in props %}
+          <div class="browse-rail-card">
+            {# Never show suitability score on the general browse page #}
+            {{ property_card(entry['property'], score=none, room=entry['room']) }}
+          </div>
+          {% endfor %}
+        </div>
+        <button class="rail-nav rail-next" type="button" data-rail-next aria-label="Scroll right">
+          {{ icon('chevron-right', 'icon') }}
+        </button>
       </div>
     </div>
     {% endfor %}
-  {% else %}
+
+    {# Show suitability scores only in search results #}
+    {% if has_searched and groups %}
+    <div class="notice notice-info mb-2 row-center wrap mt-2">
+      {{ icon('target') }}
+      <span class="grow">Search complete. View each room's detail page to see its suitability score for your preferences.</span>
+    </div>
+    {% endif %}
+
+  {% elif has_searched %}
     {{ empty_state('No accommodations found', 'Try another type or barangay, clear the nearby place, or widen your keyword.', 'search-x') }}
+  {% else %}
+    {{ empty_state('No accommodations listed yet', 'There are no active listings yet. Check back soon.', 'building-2') }}
   {% endif %}
 </div>
+
+<script>
+// Rail navigation — left/right arrow buttons scroll the card rail
+document.querySelectorAll('[data-rail-wrap]').forEach(function(wrap) {
+  var rail = wrap.querySelector('[data-rail]');
+  var prev = wrap.querySelector('[data-rail-prev]');
+  var next = wrap.querySelector('[data-rail-next]');
+  var cardW = function() {
+    var c = rail.querySelector('.browse-rail-card');
+    return c ? c.offsetWidth + 16 : 300;
+  };
+  if (prev) prev.addEventListener('click', function() { rail.scrollBy({ left: -cardW() * 2, behavior: 'smooth' }); });
+  if (next) next.addEventListener('click', function() { rail.scrollBy({ left: cardW() * 2, behavior: 'smooth' }); });
+});
+</script>
 {% endblock %}

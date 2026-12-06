@@ -2,20 +2,25 @@
 {% from "partials/macros.html" import icon, favorite_button, empty_state, sample_flag %}
 {% block title %}Favorites - {{ APP_NAME }}{% endblock %}
 {% block page_title %}Favorites{% endblock %}
-{% block page_sub %}<p class="sub">The places you saved. Select them below to compare them side by side.</p>{% endblock %}
+{% block page_sub %}<p class="sub">Your saved places. Select two or more to compare them side by side.</p>{% endblock %}
 
 {% block content %}
 {% if properties %}
 <form id="compare-form" method="get" action="{{ url_for('seeker.compare_page') }}"></form>
 
-<div class="row-between mb-2 wrap">
+<div class="row-between mb-3 wrap" style="gap:.75rem">
   <span class="muted">{{ properties | length }} saved listing(s).</span>
-  <button class="btn" type="submit" form="compare-form">{{ icon('columns-3', 'icon icon-sm') }} Compare selected</button>
+  <div class="row-center wrap" style="gap:.5rem">
+    <span class="muted" id="compare-count-label" style="font-size:.85rem"></span>
+    <button class="btn" type="submit" form="compare-form" id="compare-submit-btn" disabled>
+      {{ icon('columns-3', 'icon icon-sm') }} Compare selected
+    </button>
+  </div>
 </div>
 
 <div class="grid grid-3">
   {% for prop in properties %}
-  <article class="property-card">
+  <article class="property-card fav-compare-card" id="fav-card-{{ prop.id }}">
     <div class="property-thumb">
       <a class="thumb-link" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">
         {% if prop.primary_photo %}
@@ -29,6 +34,11 @@
         {% if prop.is_sample %}{{ sample_flag() }}{% endif %}
       </div>
       {{ favorite_button(prop) }}
+      <label class="fav-compare-check" title="Select to compare">
+        <input type="checkbox" name="ids" value="{{ prop.id }}" form="compare-form"
+               class="compare-checkbox" onchange="updateCompareState()">
+        <span class="fav-compare-check-box">{{ icon('check', 'icon icon-sm') }}</span>
+      </label>
     </div>
     <div class="property-body">
       <h3 class="property-title"><a href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ prop.name }}</a></h3>
@@ -41,14 +51,29 @@
     </div>
     <div class="property-actions">
       <a class="btn btn-outline btn-sm grow" href="{{ url_for('seeker.property_detail', property_id=prop.id) }}">{{ icon('eye', 'icon icon-sm') }} View</a>
-      <label class="compare-toggle">
-        <input type="checkbox" name="ids" value="{{ prop.id }}" form="compare-form">
-        <span>Compare</span>
-      </label>
     </div>
   </article>
   {% endfor %}
 </div>
+
+<script>
+function updateCompareState() {
+  var boxes = document.querySelectorAll('.compare-checkbox:checked');
+  var btn = document.getElementById('compare-submit-btn');
+  var label = document.getElementById('compare-count-label');
+  var count = boxes.length;
+  btn.disabled = count < 2;
+  label.textContent = count > 0 ? count + ' selected' : '';
+  document.querySelectorAll('.fav-compare-card').forEach(function(card) {
+    card.classList.remove('compare-selected');
+  });
+  boxes.forEach(function(box) {
+    var card = document.getElementById('fav-card-' + box.value);
+    if (card) card.classList.add('compare-selected');
+  });
+}
+</script>
+
 {% else %}
 {{ empty_state('No favorites yet', 'Tap the heart on any listing to save it here, then compare your shortlist side by side.', 'heart') }}
 <div class="row mt-2"><a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Browse listings</a></div>

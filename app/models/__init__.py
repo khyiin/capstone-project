@@ -11,6 +11,7 @@ from .property import (
     PropertyAmenity,
     PropertyPhoto,
     Room,
+    RoomPhoto,
     RoomType,
 )
 from .tenancy import (
@@ -48,6 +49,7 @@ __all__ = [
     "PropertyAmenity",
     "RoomType",
     "Room",
+    "RoomPhoto",
     "Destination",
     "TenantPreference",
     "TenantPreferredAmenity",

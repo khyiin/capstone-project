@@ -93,9 +93,7 @@ class PreferenceForm(FlaskForm):
 class ReservationForm(FlaskForm):
     occupants = IntegerField("Number of occupants", validators=[DataRequired(), NumberRange(min=1, max=20)], default=1)
     move_in_date = DateField("Target move-in date", validators=[DataRequired()])
-    stay_duration_months = SelectField("Length of stay", coerce=int,
-                                       choices=[(m, f"{m} month{'s' if m > 1 else ''}") for m in C.STAY_DURATION_OPTIONS],
-                                       validators=[DataRequired()])
+    stay_duration_months = IntegerField("Length of stay (months)", validators=[DataRequired(), NumberRange(min=1, max=120)], default=1)
     contact_phone = StringField("Contact number", validators=[DataRequired(), Length(min=7, max=30)])
     message = TextAreaField("Message to the owner (optional)", validators=[Optional(), Length(max=800)])
 
@@ -174,7 +172,7 @@ class RoomForm(FlaskForm):
     monthly_price = DecimalField("Monthly price", validators=[DataRequired(), NumberRange(min=0)], places=2)
     status = SelectField("Status", choices=list(C.ROOM_STATUS_LABELS.items()), validators=[DataRequired()],
                          default=C.ROOM_STATUS_AVAILABLE)
-    description = StringField("Notes", validators=[Optional(), Length(max=255)])
+    description = TextAreaField("Room description", validators=[Optional(), Length(max=2000)])
 
 
 class AnnouncementForm(FlaskForm):

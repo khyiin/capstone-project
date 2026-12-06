@@ -231,11 +231,12 @@ class Room(TimestampMixin, db.Model):
     capacity = db.Column(db.Integer, nullable=False, default=1)
     monthly_price = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     status = db.Column(db.Enum(*C.ROOM_STATUSES, name="room_status"), nullable=False, default=C.ROOM_STATUS_AVAILABLE, index=True)
-    description = db.Column(db.String(255))
+    description = db.Column(db.Text)
 
     listing = db.relationship("Property", back_populates="rooms")
     room_type = db.relationship("RoomType", back_populates="rooms")
     occupants = db.relationship("RoomOccupant", back_populates="room", cascade="all, delete-orphan")
+    photos = db.relationship("RoomPhoto", back_populates="room", cascade="all, delete-orphan", order_by="RoomPhoto.sort_order")
 
     @property
     def active_occupants(self) -> list["RoomOccupant"]:
@@ -297,6 +298,20 @@ class Room(TimestampMixin, db.Model):
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Room {self.id} {self.room_number}>"
+
+
+class RoomPhoto(TimestampMixin, db.Model):
+    """A photo attached to a specific room (not the whole property)."""
+
+    __tablename__ = "room_photos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True)
+    url = db.Column(db.String(500), nullable=False)
+    is_primary = db.Column(db.Boolean, nullable=False, default=False)
+    sort_order = db.Column(db.Integer, nullable=False, default=0)
+
+    room = db.relationship("Room", back_populates="photos")
 
 
 class Destination(TimestampMixin, db.Model):

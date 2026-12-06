@@ -117,38 +117,6 @@
 
   <div class="stack">
     <div class="card">
-      <div class="card-header row-between wrap">
-        <h3>{{ icon('door-open', 'icon') }} Rooms in this property</h3>
-        <a class="btn btn-outline btn-sm" href="{{ url_for('owner.room_form', property_id=prop.id) }}">{{ icon('plus', 'icon icon-sm') }} Add room</a>
-      </div>
-      {% if rooms %}
-      <div class="stack card-body">
-        {% for room in rooms %}
-        <article class="card">
-          <div class="card-body">
-            <div class="row-between wrap">
-              <h3 class="mb-0">Room {{ room.room_number }}</h3>
-              {{ badge(room.availability_label, room.availability_tone) }}
-            </div>
-            <div class="detail-list mt-1">
-              {{ detail('Floor', room.floor or 'Not specified') }}
-              {{ detail('Capacity', room.capacity ~ ' occupant(s)') }}
-              {{ detail('Available slots', room.open_slots) }}
-              {{ detail('Monthly price', room.monthly_price | peso) }}
-            </div>
-            {% if room.description %}<p class="muted mb-0 mt-1">{{ room.description }}</p>{% endif %}
-            <div class="row mt-2">
-              <a class="btn btn-outline btn-sm" href="{{ url_for('owner.room_edit', room_id=room.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit room</a>
-            </div>
-          </div>
-        </article>
-        {% endfor %}
-      </div>
-      {% else %}
-      {{ empty_state('No rooms yet', 'Add the first room to make it available to seekers.', 'door-open') }}
-      {% endif %}
-    </div>
-    <div class="card">
       <div class="card-header">
         <h3>{{ icon('bookmark-check', 'icon') }} Recent reservations</h3>
         <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.reservations', property_id=prop.id) }}">View all</a>

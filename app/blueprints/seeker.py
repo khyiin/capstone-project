@@ -229,6 +229,16 @@ def _browse(args, user) -> dict:
         "max_distance_km": args.get("max_distance_km") or "",
     }
 
+    # True when the user has explicitly submitted a search/filter — used to
+    # decide whether to show suitability scores and the preference notice.
+    # Accommodation type selection counts as a search action.
+    has_searched = bool(
+        q or barangay or atype
+        or args.get("min_price") or args.get("max_price")
+        or args.get("room_capacity") or destination_id
+        or args.get("max_distance_km")
+    )
+
     return {
         "groups": groups,
         "filters": filters,
@@ -237,6 +247,7 @@ def _browse(args, user) -> dict:
         "total": len(entries),
         "pref": pref,
         "ignore_pref": ignore_pref,
+        "has_searched": has_searched,
         "scores": {entry["room"].id: entry["score"] for entry in entries if entry["score"]},
     }
 
@@ -330,17 +341,35 @@ def compare_page():
     properties = [db.session.get(Property, pid) for pid in ids if pid in favorite_ids]
     properties = [p for p in properties if p is not None and p.is_active]
 
-    items = [
-        {
+    pref = _preference(current_user)
+    if pref is not None and not pref.is_complete:
+        pref = None
+
+    items = []
+    for prop in properties:
+        cheapest_room = None
+        cheapest_price = None
+        for r in prop.rooms:
+            price = float(r.monthly_price or 0)
+            if price > 0 and (cheapest_price is None or price < cheapest_price):
+                cheapest_price = price
+                cheapest_room = r
+        cheapest = cheapest_price or float(prop.monthly_price or 0)
+
+        amenity_names = sorted(a.name for a in prop.amenities)
+        amenity_icons = {a.name: (a.icon or "check") for a in prop.amenities}
+
+        items.append({
             "property": prop,
-            "amenities": sorted(a.name for a in prop.amenities),
-            "cheapest": min(
-                [float(r.monthly_price) for r in prop.rooms if float(r.monthly_price) > 0],
-                default=float(prop.monthly_price or 0),
-            ),
-        }
-        for prop in properties
-    ]
+            "amenities": amenity_names,
+            "amenity_icons": amenity_icons,
+            "cheapest": cheapest,
+            "cheapest_room": cheapest_room,
+            "available_rooms": prop.available_rooms,
+            "policy_allowed": prop.policy_allowed,
+            "policy_restricted": prop.policy_restricted,
+        })
+
     all_amenities = sorted({name for item in items for name in item["amenities"]})
 
     return render_template(
@@ -348,6 +377,7 @@ def compare_page():
         layout="layouts/seeker.html",
         items=items,
         all_amenities=all_amenities,
+        pref=pref,
     )
 
 
@@ -375,11 +405,13 @@ def property_detail(property_id, room_id):
     score = evaluate_suitability(prop, pref) if pref is not None and room else None
 
     form = ReservationForm()
-    if pref and pref.occupants:
+    if room and room.capacity:
+        form.occupants.data = room.capacity
+    elif pref and pref.occupants:
         form.occupants.data = pref.occupants
 
     other_rooms = sorted(
-        [sibling for sibling in prop.rooms if room is None or sibling.id != room.id],
+        [sibling for sibling in prop.rooms if (room is None or sibling.id != room.id) and sibling.is_reservable],
         key=lambda sibling: sibling.room_number.lower(),
     )
     other_room_scores = {

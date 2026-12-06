@@ -17,9 +17,10 @@
 {% endblock %}
 
 {% block content %}
-<form method="post" action="{{ url_for('owner.room_edit', room_id=room.id) if editing else url_for('owner.room_form', property_id=prop.id) }}">
+<form method="post" enctype="multipart/form-data" action="{{ url_for('owner.room_edit', room_id=room.id) if editing else url_for('owner.room_form', property_id=prop.id) }}">
   {{ form.hidden_tag() }}
 
+  {# ---- Inherited property info ---- #}
   <div class="card mb-3">
     <div class="card-header"><h3>{{ icon('building-2', 'icon') }} Inherited property details</h3></div>
     <div class="card-body">
@@ -48,10 +49,11 @@
         {{ icon('map-pin', 'icon icon-sm') }} View inherited map location
       </a>
       {% endif %}
-      <p class="help mb-0 mt-2">These details come from this property container and are shared by all its rooms.</p>
+      <p class="help mb-0 mt-2">These details come from the property container and are shared by all its rooms.</p>
     </div>
   </div>
 
+  {# ---- Room-specific details ---- #}
   <div class="card mb-3">
     <div class="card-header"><h3>{{ icon('door-open', 'icon') }} Room details</h3></div>
     <div class="card-body">
@@ -61,8 +63,34 @@
         {{ render_field(form.capacity) }}
         {{ render_field(form.monthly_price, placeholder='2000') }}
       </div>
+      {% if editing %}
       {{ render_field(form.status) }}
-      {{ render_field(form.description, placeholder='Notes visible to you and your staff') }}
+      {% endif %}
+      {{ render_field(form.description, placeholder='Describe this specific room — layout, features, notes visible to seekers.', rows=4) }}
+    </div>
+  </div>
+
+  {# ---- Room photos ---- #}
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('image', 'icon') }} Room photos</h3></div>
+    <div class="card-body">
+      {% if editing and room.photos %}
+      <div class="section-title">Current photos</div>
+      <div class="photo-manage-grid mb-2">
+        {% for photo in room.photos %}
+        <label class="photo-manage">
+          <img src="{{ photo.url }}" alt="Room {{ room.room_number }}">
+          {% if photo.is_primary %}<span class="photo-manage-cover">Cover</span>{% endif %}
+          <span class="photo-manage-remove"><input type="checkbox" name="remove_room_photo" value="{{ photo.id }}"> Remove</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="field">
+        <label class="label" for="room_photos">Upload room photos</label>
+        <input class="input" id="room_photos" name="room_photos" type="file" accept="image/*" multiple>
+        <div class="help">Upload up to 6 photos for this room (PNG, JPG, JPEG or WEBP). The first uploaded photo becomes the cover.</div>
+      </div>
     </div>
   </div>
 

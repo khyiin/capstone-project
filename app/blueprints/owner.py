@@ -53,6 +53,7 @@ from ..models import (
     Reservation,
     Room,
     RoomOccupant,
+    RoomPhoto,
     StaffPermission,
     User,
 )
@@ -252,13 +253,47 @@ def _owned_room(room_id: int) -> Room:
     return room
 
 
-def _save_room_form(form: RoomForm, room: Room) -> None:
+def _save_room_form(form: RoomForm, room: Room, is_new: bool = False) -> None:
     room.room_number = form.room_number.data.strip()
     room.floor = (form.floor.data or "").strip() or None
     room.capacity = form.capacity.data
     room.monthly_price = form.monthly_price.data
-    room.status = form.status.data
+    room.status = C.ROOM_STATUS_AVAILABLE if is_new else form.status.data
     room.description = (form.description.data or "").strip() or None
+
+
+def _save_room_photos(room: Room) -> None:
+    """Save newly uploaded room-specific photos (max 6 per room).
+
+    Photos are stored in ``room_photos`` and belong exclusively to this room.
+    They are never shared with other rooms in the same property.
+    """
+    # Remove photos the owner ticked for deletion
+    remove_ids = set(request.form.getlist("remove_room_photo", type=int))
+    for photo in list(room.photos):
+        if photo.id in remove_ids:
+            db.session.delete(photo)
+    db.session.flush()
+
+    # Count how many this room already owns (after removals)
+    existing_count = sum(1 for p in room.photos if p.id not in remove_ids)
+    remaining_slots = max(0, 6 - existing_count)
+
+    new_photos_saved = 0
+    for storage in request.files.getlist("room_photos")[:remaining_slots]:
+        if not storage or not (storage.filename or "").strip():
+            continue
+        url = _store_upload(storage)
+        if not url:
+            continue
+        is_primary = (existing_count == 0 and new_photos_saved == 0)
+        db.session.add(RoomPhoto(
+            room_id=room.id,
+            url=url,
+            is_primary=is_primary,
+            sort_order=existing_count + new_photos_saved,
+        ))
+        new_photos_saved += 1
 
 
 def _store_upload(storage) -> str | None:
@@ -421,10 +456,11 @@ def room_form(property_id):
     form = RoomForm()
     if form.validate_on_submit():
         room = Room(property_id=prop.id)
-        _save_room_form(form, room)
+        _save_room_form(form, room, is_new=True)
         db.session.add(room)
         try:
             db.session.flush()
+            _save_room_photos(room)
             record_activity("create_room", entity_type="room", entity_id=room.id,
                             description=f"Added Room {room.room_number} to {prop.name}.", commit=False)
             db.session.commit()
@@ -448,6 +484,7 @@ def room_edit(room_id):
     form = RoomForm(obj=room)
     if form.validate_on_submit():
         _save_room_form(form, room)
+        _save_room_photos(room)
         try:
             db.session.commit()
         except IntegrityError:
