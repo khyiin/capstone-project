@@ -43,6 +43,7 @@ from ..models import (
     Amenity,
     Destination,
     Favorite,
+    Message,
     Notification,
     Payment,
     PaymentTransaction,
@@ -772,11 +773,55 @@ def reservation_detail(reservation_id):
     reservation = db.session.get(Reservation, reservation_id)
     if reservation is None or reservation.tenant_id != current_user.id:
         abort(404)
+    thread = (
+        Message.query.filter_by(reservation_id=reservation.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    changed = False
+    for message in thread:
+        if message.recipient_id == current_user.id and not message.is_read:
+            message.is_read = True
+            message.read_at = datetime.utcnow()
+            changed = True
+    if changed:
+        db.session.commit()
     return render_template(
         "seeker/reservation_detail.html",
         reservation=reservation,
+        thread=thread,
         cancel_form=CancellationForm(),
     )
+
+
+@seeker_bp.route("/reservations/<int:reservation_id>/message", methods=["POST"])
+@seeker_required
+def reservation_message(reservation_id):
+    """Reply to the property team on a reservation thread."""
+    reservation = db.session.get(Reservation, reservation_id)
+    if reservation is None or reservation.tenant_id != current_user.id:
+        abort(404)
+    body = (request.form.get("body") or "").strip()
+    if len(body) < 2:
+        flash("Write a message before sending.", "error")
+        return redirect(url_for("seeker.reservation_detail", reservation_id=reservation.id))
+
+    # The seeker's reply goes to the property owner, who routes it to staff.
+    recipient_id = reservation.listing.owner_id
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=recipient_id,
+        reservation_id=reservation.id, property_id=reservation.property_id,
+        subject=f"Reservation {reservation.reference_code}",
+        category=C.MESSAGE_INQUIRY, body=body,
+    ))
+    notify(recipient_id, f"Message from {current_user.short_name}",
+           message=body[:140], category="message",
+           link=url_for("owner.reservation_detail", reservation_id=reservation.id), commit=False)
+    record_activity("message_reservation", entity_type="reservation", entity_id=reservation.id,
+                    description=f"Messaged the property team about {reservation.reference_code}.", commit=False)
+    db.session.commit()
+    flash("Your message was sent to the property team.", "success")
+    return redirect(url_for("seeker.reservation_detail", reservation_id=reservation.id))
 
 
 @seeker_bp.route("/property/<int:property_id>/reserve", defaults={"room_id": None}, methods=["POST"])

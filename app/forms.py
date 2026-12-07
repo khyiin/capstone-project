@@ -7,6 +7,7 @@ explicit and accessible; the forms below cover scalar fields.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from flask_wtf import FlaskForm
 from wtforms import (
@@ -31,6 +32,50 @@ from wtforms.validators import (
 )
 
 from . import constants as C
+
+
+# ---------------------------------------------------------------------------
+# Reusable field validators (server-side; the browser is never trusted alone)
+# ---------------------------------------------------------------------------
+_PHONE_ALLOWED = re.compile(r"^[+()\d\s.\-]+$")
+
+
+def validate_contact_number(form, field):
+    """A usable contact number: 7-15 digits, only phone punctuation."""
+    raw = (field.data or "").strip()
+    if not raw:
+        return
+    if not _PHONE_ALLOWED.match(raw):
+        raise ValidationError("Enter a valid contact number (digits, spaces and + - ( ) only).")
+    digits = re.sub(r"\D", "", raw)
+    if not (7 <= len(digits) <= 15):
+        raise ValidationError("Contact number must contain 7 to 15 digits.")
+
+
+def validate_person_name(form, field):
+    """Names must be letters (any language), spaces, hyphens or apostrophes."""
+    raw = (field.data or "").strip()
+    if not raw:
+        return
+    if not re.match(r"^[^\W\d_][^\W\d_ .'\-]*$", raw):
+        raise ValidationError("Enter a valid name using letters, spaces, hyphens or apostrophes only.")
+
+
+def validate_not_past_date(form, field):
+    """Reject a date that is already in the past."""
+    if field.data is None:
+        return
+    if field.data < date.today():
+        raise ValidationError("The date cannot be in the past.")
+
+
+def validate_not_future_date(form, field):
+    """Reject a date that is in the future (e.g. a date of birth)."""
+    if field.data is None:
+        return
+    if field.data > date.today():
+        raise ValidationError("The date cannot be in the future.")
+
 
 
 def _choices(values, labels=None):
@@ -83,8 +128,8 @@ class RegistrationForm(FlaskForm):
         (C.ROLE_OWNER, "A property owner listing affordable rentals"),
     ], validators=[DataRequired()])
 
-    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
-    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80), validate_person_name])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80), validate_person_name])
     email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
 
     password = PasswordField("Password", validators=[DataRequired(), Length(min=8, max=200)])
@@ -123,9 +168,9 @@ class PreferenceForm(FlaskForm):
 
 class ReservationForm(FlaskForm):
     occupants = IntegerField("Number of occupants", validators=[DataRequired(), NumberRange(min=1, max=20)], default=1)
-    move_in_date = DateField("Target move-in date", validators=[DataRequired()])
+    move_in_date = DateField("Target move-in date", validators=[DataRequired(), validate_not_past_date])
     stay_duration_months = StringField("Length of stay", validators=[DataRequired(), Length(max=40)])
-    contact_phone = StringField("Contact number", validators=[DataRequired(), Length(min=7, max=30)])
+    contact_phone = StringField("Contact number", validators=[DataRequired(), Length(min=7, max=30), validate_contact_number])
     message = TextAreaField("Message to the owner (optional)", validators=[Optional(), Length(max=800)])
 
     def validate_stay_duration_months(self, field) -> None:
@@ -163,13 +208,13 @@ class MaintenanceForm(FlaskForm):
 
 
 class ProfileForm(FlaskForm):
-    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
-    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80)])
-    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
-    phone = StringField("Mobile number", validators=[DataRequired(), Length(min=7, max=30)])
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80), validate_person_name])
+    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80), validate_person_name])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80), validate_person_name])
+    phone = StringField("Mobile number", validators=[DataRequired(), Length(min=7, max=30), validate_contact_number])
     gender = SelectField("Gender", choices=[("", "Prefer not to say"), ("Male", "Male"), ("Female", "Female")],
                          validators=[Optional()])
-    birthdate = DateField("Date of birth", validators=[Optional()])
+    birthdate = DateField("Date of birth", validators=[Optional(), validate_not_future_date])
     barangay = SelectField("Barangay", choices=[("", "Select barangay")] + [(b, b) for b in C.BARANGAYS],
                            validators=[Optional()])
     address_line = StringField("Street / address", validators=[Optional(), Length(max=190)])
@@ -235,7 +280,7 @@ class TaskForm(FlaskForm):
     assigned_to_id = SelectField("Assign to staff", coerce=int, choices=[(0, "Unassigned")], validators=[Optional()])
     title = StringField("Task title", validators=[DataRequired(), Length(max=180)])
     description = TextAreaField("Details", validators=[Optional(), Length(max=1500)])
-    due_date = DateField("Due date", validators=[Optional()])
+    due_date = DateField("Due date", validators=[Optional(), validate_not_past_date])
     priority = SelectField("Priority", choices=list(C.PRIORITY_LABELS.items()), validators=[DataRequired()],
                            default=C.PRIORITY_MEDIUM)
 
@@ -243,11 +288,11 @@ class TaskForm(FlaskForm):
 class StaffAccountForm(FlaskForm):
     """Owner creates/updates a staff account and their permissions."""
 
-    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
-    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80)])
-    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80), validate_person_name])
+    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80), validate_person_name])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80), validate_person_name])
     email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
-    phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30)])
+    phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30), validate_contact_number])
     password = PasswordField("Temporary password", validators=[Optional(), Length(min=8, max=200)])
 
 
@@ -261,11 +306,11 @@ class BillingForm(FlaskForm):
 # Admin
 # ---------------------------------------------------------------------------
 class AccountForm(FlaskForm):
-    first_name = StringField("First name", validators=[DataRequired(), Length(max=80)])
-    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80)])
-    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80)])
+    first_name = StringField("First name", validators=[DataRequired(), Length(max=80), validate_person_name])
+    middle_name = StringField("Middle name (optional)", validators=[Optional(), Length(max=80), validate_person_name])
+    last_name = StringField("Last name", validators=[DataRequired(), Length(max=80), validate_person_name])
     email = StringField("Email address", validators=[DataRequired(), Email(), Length(max=190)])
-    phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30)])
+    phone = StringField("Mobile number", validators=[Optional(), Length(min=7, max=30), validate_contact_number])
     role = SelectField("Role", choices=list(C.ROLE_LABELS.items()), validators=[DataRequired()])
     status = SelectField("Status", choices=list(C.USER_STATUS_LABELS.items()), validators=[DataRequired()],
                          default=C.USER_STATUS_ACTIVE)

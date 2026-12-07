@@ -123,7 +123,7 @@
 </article>
 {%- endmacro %}
 
-{% macro render_field(field, placeholder='', help='', rows=None) -%}
+{% macro render_field(field, placeholder='', help='', rows=None, min_value=None) -%}
 {% set base = 'select' if field.type == 'SelectField' else ('textarea' if field.type == 'TextAreaField' else 'input') %}
 {% if field.type == 'BooleanField' %}
 <div class="field">
@@ -135,7 +135,7 @@
 {% else %}
 <div class="field">
   {{ field.label(class='label') }}
-  {{ field(class=base, placeholder=placeholder, rows=rows) }}
+  {{ field(class=base, placeholder=placeholder, rows=rows, min=min_value) }}
   {% if field.errors %}
   <div class="errors">{% for e in field.errors %}<div>{{ e }}</div>{% endfor %}</div>
   {% endif %}

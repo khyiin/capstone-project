@@ -21,6 +21,43 @@
   </div>
 </div>
 
+<div class="grid grid-4 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('door-open') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.open_slots }} / {{ stats.total_slots }}</div><div class="stat-label">Slots open</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('users') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.active_tenants }}</div><div class="stat-label">Active tenants</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('calendar-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.upcoming_checkins }}</div><div class="stat-label">Upcoming check-ins</div></div>
+  </div>
+  <a class="stat" href="{{ url_for('staff.messages') }}">
+    <span class="stat-icon">{{ icon('mail') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.unread_messages }}</div><div class="stat-label">Unread messages</div></div>
+  </a>
+</div>
+
+{% if tasks %}
+<div class="card mb-3">
+  <div class="card-header"><h3>{{ icon('clipboard-list', 'icon') }} Tasks needing attention</h3></div>
+  <ul class="list-rows" style="padding:0 1.15rem">
+    {% for task in tasks %}
+    <li>
+      <span class="stat-icon">{{ icon('check-square') }}</span>
+      <div class="grow">
+        <span class="strong">{{ task.title }}</span>
+        <div class="muted" style="font-size:.8rem">{{ task.status_label }}{% if task.due_date %} &middot; due {{ task.due_date | human_date }}{% endif %}</div>
+      </div>
+      {{ badge(task.priority_label, task.priority_tone) }}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
 <div class="grid grid-2">
   {% if perm and perm.allows('can_view_reservations') %}
   <div class="card">

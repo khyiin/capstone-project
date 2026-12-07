@@ -583,6 +583,16 @@ html { scroll-behavior: smooth; }
 .timeline > li::before { content: ""; position: absolute; left: -1.4rem; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--blue-400); }
 .timeline > li.done::before { background: var(--success); border-color: var(--success); }
 .timeline > li.current::before { border-color: var(--navy-600); box-shadow: var(--ring); }
+.thread { display: flex; flex-direction: column; gap: 0.6rem; max-height: 24rem; overflow-y: auto; }
+.thread-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; background: var(--surface-alt); }
+.thread-item.from-me { background: var(--blue-50); border-color: var(--blue-100); margin-left: 1.75rem; }
+.thread-item.from-them { margin-right: 1.75rem; }
+.thread-meta { font-size: 0.72rem; color: var(--muted); margin-bottom: 0.2rem; }
+.thread-body { font-size: 0.88rem; white-space: pre-wrap; word-break: break-word; }
+.inline-details { display: inline-block; text-align: left; }
+.inline-details > summary { list-style: none; cursor: pointer; display: inline-flex; }
+.inline-details > summary::-webkit-details-marker { display: none; }
+.inline-panel { margin-top: 0.6rem; padding: 0.85rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-alt); min-width: 16rem; }
 .stepper { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .step { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.75rem; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 0.82rem; color: var(--muted); }
 .step.done { background: var(--success-bg); border-color: #bfe3cf; color: var(--success); }
@@ -1234,3 +1244,15 @@ html { scroll-behavior: smooth; }
 .cmp-amen-prop-head { line-height: 1.35; }
 .cmp-head-title { display: block; font-weight: 700; font-size: .82rem; color: var(--ink); text-transform: none; letter-spacing: 0; }
 .cmp-amen-count { display: block; margin-top: .15rem; font-size: .7rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--navy-600); }
+
+/* --- Favorites: compare selection stays on the existing cards ------------ */
+/* Compare mode only reveals the selection controls; the room cards keep their
+   exact position, order and layout and are never moved or rearranged. */
+.fav-compare-check { display: none; }
+.compare-active .fav-compare-check { display: block; }
+.compare-active .card-stretch-link { pointer-events: none; }
+.compare-active .fav-compare-card { cursor: pointer; }
+
+/* Favorites opens with the same hero header as the landing page. */
+.fav-hero { min-height: auto; padding: 7.5rem 0 3rem; }
+.fav-hero .hero-split-inner { grid-template-columns: minmax(0, 760px); }

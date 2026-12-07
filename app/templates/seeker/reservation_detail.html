@@ -71,6 +71,32 @@
       </div>
     </div>
 
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('mail', 'icon') }} Messages with the property team</h3></div>
+      <div class="card-body">
+        {% if thread %}
+        <div class="thread">
+          {% for m in thread %}
+          <div class="thread-item {{ 'from-me' if m.sender_id == current_user.id else 'from-them' }}">
+            <div class="thread-meta">{{ m.sender.short_name if m.sender else 'Property team' }} &middot; {{ m.created_at | human_date }}</div>
+            <div class="thread-body">{{ m.body }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">No messages yet. You will be notified here when the property team responds.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('seeker.reservation_message', reservation_id=reservation.id) }}" class="mt-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field">
+            <label class="label" for="reply-body">Send a message</label>
+            <textarea class="textarea" id="reply-body" name="body" rows="3" placeholder="Ask a question or share details." required></textarea>
+          </div>
+          <button class="btn" type="submit">{{ icon('send', 'icon icon-sm') }} Send</button>
+        </form>
+      </div>
+    </div>
+
     {% if reservation.status in [C.RESERVATION_PENDING, C.RESERVATION_APPROVED] %}
     <div class="card">
       <div class="card-header"><h3>{{ icon('x-circle', 'icon') }} Cancel reservation</h3></div>

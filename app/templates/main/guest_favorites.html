@@ -1,20 +1,34 @@
 {% extends "layouts/public.html" %}
 {% from "partials/macros.html" import icon, favorite_button, empty_state with context %}
 {% block title %}Saved places - {{ APP_NAME }}{% endblock %}
+{% block body_class %}public landing{% endblock %}
 
 {% block content %}
-<section class="section" style="padding-top:1.75rem">
-  <div class="container">
-    <span class="badge badge-navy">{{ icon('heart', 'icon icon-sm') }} Saved places</span>
-    <h1 class="mt-2" style="max-width:22ch">Your shortlisted places</h1>
-    <p class="muted" style="max-width:60ch">
-      Places you saved while browsing. <a href="{{ url_for('auth.login') }}">Log in</a> or
-      <a href="{{ url_for('auth.register') }}">create a free account</a> to send a reservation request &mdash;
-      everything you saved stays in your favorites.
-    </p>
+{# Favorites opens with the same hero header as the landing page so it reads as
+   one continuous interface rather than a separate blue-bannered screen. #}
+<section class="hero-split fav-hero" id="favorites-top">
+  <div class="hero-split-bg" style="--hero-img:url('{{ url_for('static', filename='assets/boarding_house_1.jpg') }}')" aria-hidden="true"></div>
+  <div class="container hero-split-inner">
+    <div class="hero-split-text">
+      <span class="hero-eyebrow">{{ icon('heart', 'icon icon-sm') }} Saved places</span>
+      <h1>Your shortlisted places</h1>
+      <p class="hero-lede">
+        Places you saved while browsing. <a href="{{ url_for('auth.login') }}" style="color:#fff;text-decoration:underline">Log in</a> or
+        <a href="{{ url_for('auth.register') }}" style="color:#fff;text-decoration:underline">create a free account</a> to send a reservation request &mdash;
+        everything you saved stays in your favorites.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-lg hero-btn-primary" href="{{ url_for('main.explore') }}">{{ icon('search', 'icon') }} Discover places</a>
+        <a class="btn btn-lg hero-btn-ghost" href="{{ url_for('auth.register') }}">{{ icon('user-plus', 'icon') }} Create an account</a>
+      </div>
+    </div>
+  </div>
+</section>
 
+<section class="section">
+  <div class="container">
     {% if properties %}
-    <div class="row-between mb-2 wrap" style="margin-top:1.25rem">
+    <div class="row-between mb-2 wrap">
       <span class="muted">{{ properties | length }} saved listing(s).</span>
       <a class="btn btn-outline btn-sm" href="{{ url_for('main.explore') }}">{{ icon('search', 'icon icon-sm') }} Browse more</a>
     </div>

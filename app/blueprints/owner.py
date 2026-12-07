@@ -39,7 +39,9 @@ from ..forms import (
     StaffAccountForm,
 )
 from ..models import (
+    ActivityLog,
     Amenity,
+    Message,
     Notification,
     Payment,
     Property,
@@ -47,10 +49,12 @@ from ..models import (
     PropertyStaff,
     RentalAgreement,
     Reservation,
+    ReservationReview,
     Room,
     RoomOccupant,
     RoomPhoto,
     StaffPermission,
+    Task,
     User,
 )
 from ..security import owner_required
@@ -161,6 +165,13 @@ def dashboard():
         float(p.amount_paid) for p in payments
         if p.due_date and p.due_date >= month
     )
+    forwarded_pending = (
+        db.session.query(ReservationReview.reservation_id)
+        .join(Reservation, Reservation.id == ReservationReview.reservation_id)
+        .filter(Reservation.property_id.in_(prop_ids or [0]), Reservation.status == C.RESERVATION_PENDING)
+        .distinct()
+        .count()
+    )
 
     stats = {
         "listings": len(props),
@@ -168,9 +179,12 @@ def dashboard():
         "available_rooms": sum(1 for r in rooms if r.is_reservable),
         "occupied_rooms": sum(1 for r in rooms if r.status == C.ROOM_STATUS_OCCUPIED),
         "pending_reservations": sum(1 for r in reservations if r.status == C.RESERVATION_PENDING),
+        "forwarded_pending": forwarded_pending,
         "active_tenants": len(agreements),
         "outstanding": outstanding,
         "collected_month": collected_month,
+        "staff": len(_staff_members()),
+        "unread_messages": Message.query.filter_by(recipient_id=current_user.id, is_read=False).count(),
     }
 
     return render_template(
@@ -525,13 +539,68 @@ def _reservation_or_404(reservation_id: int) -> Reservation:
 def reservation_detail(reservation_id):
     reservation = _reservation_or_404(reservation_id)
     room = reservation.room
+    thread = (
+        Message.query.filter_by(reservation_id=reservation.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    changed = False
+    for message in thread:
+        if message.recipient_id == current_user.id and not message.is_read:
+            message.is_read = True
+            message.read_at = datetime.utcnow()
+            changed = True
+    if changed:
+        db.session.commit()
     return render_template(
         "owner/reservation_detail.html",
         reservation=reservation,
         room_available=bool(
             room and room.is_reservable and max(1, int(reservation.occupants or 1)) <= room.open_slots
         ),
+        reviews=reservation.reviews,
+        thread=thread,
     )
+
+
+@owner_bp.route("/reservations/<int:reservation_id>/message", methods=["POST"])
+@owner_required
+def reservation_message(reservation_id):
+    """Reply to the seeker (or staff) on a reservation thread."""
+    reservation = _reservation_or_404(reservation_id)
+    body = (request.form.get("body") or "").strip()
+    if len(body) < 2:
+        flash("Write a message before sending.", "error")
+        return redirect(url_for("owner.reservation_detail", reservation_id=reservation.id))
+
+    recipient_id = _to_int(request.form.get("recipient_id")) or reservation.tenant_id
+    recipient = db.session.get(User, recipient_id)
+    # The seeker is always allowed; a staff member must belong to this owner.
+    allowed = recipient is not None and (
+        recipient.id == reservation.tenant_id
+        or (recipient.role == C.ROLE_STAFF and recipient.owner_id == current_user.id)
+    )
+    if not allowed:
+        flash("You can only reply to the seeker or one of your staff.", "error")
+        return redirect(url_for("owner.reservation_detail", reservation_id=reservation.id))
+
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=recipient.id,
+        reservation_id=reservation.id, property_id=reservation.property_id,
+        subject=f"Reservation {reservation.reference_code}",
+        category=C.MESSAGE_STATUS, body=body,
+    ))
+    if recipient.id == reservation.tenant_id:
+        link = url_for("seeker.reservation_detail", reservation_id=reservation.id)
+    else:
+        link = url_for("staff.reservation_detail", reservation_id=reservation.id)
+    notify(recipient.id, f"Message from {current_user.short_name}",
+           message=body[:140], category="message", link=link, commit=False)
+    record_activity("reply_reservation", entity_type="reservation", entity_id=reservation.id,
+                    description=f"Replied on {reservation.reference_code}.", commit=False)
+    db.session.commit()
+    flash("Message sent.", "success")
+    return redirect(url_for("owner.reservation_detail", reservation_id=reservation.id))
 
 
 @owner_bp.route("/reservations/<int:reservation_id>/decide", methods=["POST"])
@@ -929,6 +998,108 @@ def staff_delete(staff_id):
     db.session.commit()
     flash(f"Staff account for {name} was removed.", "info")
     return redirect(url_for("owner.staff"))
+
+
+# ---------------------------------------------------------------------------
+# Messages (owner -> staff instructions, owner <-> seeker)
+# ---------------------------------------------------------------------------
+def _contactable_recipients() -> list[User]:
+    """Staff and current tenants this owner may message."""
+    staff = _staff_members()
+    tenants = User.query.filter(User.id.in_(_tenant_ids() or [0])).order_by(User.first_name).all()
+    return staff + tenants
+
+
+def _allowed_recipient(recipient_id: int) -> User | None:
+    """Return the recipient only if they belong to this owner's world."""
+    recipient = db.session.get(User, recipient_id)
+    if recipient is None:
+        return None
+    if recipient.role == C.ROLE_STAFF and recipient.owner_id == current_user.id:
+        return recipient
+    if recipient.id in _tenant_ids():
+        return recipient
+    return None
+
+
+@owner_bp.route("/messages")
+@owner_required
+def messages():
+    received = (
+        Message.query.filter_by(recipient_id=current_user.id)
+        .order_by(Message.created_at.desc()).limit(100).all()
+    )
+    sent = (
+        Message.query.filter_by(sender_id=current_user.id)
+        .order_by(Message.created_at.desc()).limit(100).all()
+    )
+    return render_template(
+        "owner/messages.html",
+        received=received,
+        sent=sent,
+        recipients=_contactable_recipients(),
+        categories=C.MESSAGE_CATEGORIES,
+        category_labels=C.MESSAGE_CATEGORY_LABELS,
+    )
+
+
+@owner_bp.route("/messages/send", methods=["POST"])
+@owner_required
+def message_send():
+    """Send an instruction/announcement to a staff member or tenant."""
+    recipient_id = _to_int(request.form.get("recipient_id"))
+    body = (request.form.get("body") or "").strip()
+    category = (request.form.get("category") or C.MESSAGE_INSTRUCTION).strip()
+    subject = (request.form.get("subject") or "").strip() or None
+    recipient = _allowed_recipient(recipient_id) if recipient_id else None
+    if recipient is None:
+        flash("Choose a valid recipient (a staff member or one of your tenants).", "error")
+        return redirect(url_for("owner.messages"))
+    if len(body) < 2:
+        flash("Write a message before sending.", "error")
+        return redirect(url_for("owner.messages"))
+    if category not in C.MESSAGE_CATEGORIES:
+        category = C.MESSAGE_INSTRUCTION
+
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=recipient.id,
+        subject=subject or "Message from your property owner",
+        category=category, body=body,
+    ))
+    link = url_for("staff.messages") if recipient.role == C.ROLE_STAFF else url_for("seeker.notifications")
+    notify(recipient.id, f"Message from {current_user.short_name}",
+           message=body[:140], category="message", link=link, commit=False)
+    record_activity("send_message", entity_type="user", entity_id=recipient.id,
+                    description=f"Messaged {recipient.short_name}.", commit=False)
+    db.session.commit()
+    flash("Message sent.", "success")
+    return redirect(url_for("owner.messages"))
+
+
+@owner_bp.route("/messages/<int:message_id>/read", methods=["POST"])
+@owner_required
+def message_read(message_id):
+    item = db.session.get(Message, message_id)
+    if item is None or item.recipient_id != current_user.id:
+        abort(404)
+    item.is_read = True
+    item.read_at = datetime.utcnow()
+    db.session.commit()
+    if item.reservation_id:
+        return redirect(url_for("owner.reservation_detail", reservation_id=item.reservation_id))
+    return redirect(url_for("owner.messages"))
+
+
+@owner_bp.route("/staff/<int:staff_id>/activity")
+@owner_required
+def staff_activity(staff_id):
+    """Show what an individual staff member has done on the owner's records."""
+    member = _owned_staff(staff_id)
+    entries = (
+        ActivityLog.query.filter_by(user_id=member.id)
+        .order_by(ActivityLog.created_at.desc()).limit(200).all()
+    )
+    return render_template("owner/staff_activity.html", member=member, entries=entries)
 
 
 # ---------------------------------------------------------------------------

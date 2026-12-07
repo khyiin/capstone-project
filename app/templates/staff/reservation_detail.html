@@ -9,34 +9,83 @@
 {% block page_sub %}<p class="sub">{{ reservation.listing.name }} &middot; {{ reservation.listing.location_label }}</p>{% endblock %}
 {% block page_actions %}
   <a class="btn btn-outline" href="{{ url_for('staff.reservations') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back</a>
+  <a class="btn" href="{{ url_for('staff.rooms') }}">{{ icon('door-open', 'icon icon-sm') }} Check availability</a>
 {% endblock %}
 
 {% block content %}
 <div class="grid grid-2">
-  <div class="card">
-    <div class="card-header">
-      <h3>{{ icon('info', 'icon') }} Request details</h3>
-      {{ badge(reservation.status_label, reservation.status_tone) }}
+  <div class="stack">
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('info', 'icon') }} Request details</h3>
+        {{ badge(reservation.status_label, reservation.status_tone) }}
+      </div>
+      <div class="card-body">
+        <div class="detail-list">
+          {{ detail('Reference', reservation.reference_code) }}
+          {{ detail('Seeker', reservation.tenant.full_name) }}
+          {{ detail('Contact number', reservation.contact_phone or reservation.tenant.phone or '-') }}
+          {{ detail('Email', reservation.tenant.email) }}
+          {{ detail('Property', reservation.listing.name) }}
+          {{ detail('Preferred room', reservation.room.display_name if reservation.room else 'No preference') }}
+          {{ detail('Occupants', reservation.occupants) }}
+          {{ detail('Target move-in', reservation.move_in_date | human_date) }}
+          {{ detail('Length of stay', (reservation.stay_duration_months ~ ' month(s)') if reservation.stay_duration_months else '-') }}
+          {{ detail('Submitted', reservation.created_at | human_date) }}
+        </div>
+        {% if reservation.message %}
+        <div class="mt-2">
+          <div class="section-title">Message from the seeker</div>
+          <p class="muted mb-0">{{ reservation.message }}</p>
+        </div>
+        {% endif %}
+      </div>
     </div>
-    <div class="card-body">
-      <div class="detail-list">
-        {{ detail('Reference', reservation.reference_code) }}
-        {{ detail('Seeker', reservation.tenant.full_name) }}
-        {{ detail('Contact number', reservation.contact_phone or reservation.tenant.phone or '-') }}
-        {{ detail('Email', reservation.tenant.email) }}
-        {{ detail('Property', reservation.listing.name) }}
-        {{ detail('Preferred room', reservation.room.display_name if reservation.room else 'No preference') }}
-        {{ detail('Occupants', reservation.occupants) }}
-        {{ detail('Target move-in', reservation.move_in_date | human_date) }}
-        {{ detail('Length of stay', (reservation.stay_duration_months ~ ' month(s)') if reservation.stay_duration_months else '-') }}
-        {{ detail('Submitted', reservation.created_at | human_date) }}
+
+    <div class="card">
+      <div class="card-header">
+        <h3>{{ icon('git-branch', 'icon') }} Availability check</h3>
       </div>
-      {% if reservation.message %}
-      <div class="mt-2">
-        <div class="section-title">Message from the seeker</div>
-        <p class="muted mb-0">{{ reservation.message }}</p>
+      <div class="card-body">
+        {% if room_available %}
+        <div class="notice">{{ icon('check-circle-2') }} This request fits the room's remaining slots.</div>
+        {% else %}
+        <div class="notice notice-warn">{{ icon('alert-triangle') }} There is no open slot matching this request right now. Ask the seeker to adjust or pick another room.</div>
+        {% endif %}
+        {% if reservation.room %}
+        <div class="detail-list mt-2">
+          {{ detail('Room', reservation.room.display_name) }}
+          {{ detail('Slots open', reservation.room.open_slots ~ ' of ' ~ reservation.room.capacity) }}
+          {{ detail('Status', reservation.room.availability_label) }}
+        </div>
+        {% endif %}
       </div>
-      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('mail', 'icon') }} Conversation with the seeker</h3></div>
+      <div class="card-body">
+        {% if thread %}
+        <div class="thread">
+          {% for m in thread %}
+          <div class="thread-item {{ 'from-me' if m.sender_id == current_user.id else 'from-them' }}">
+            <div class="thread-meta">{{ m.sender.short_name if m.sender else 'Seeker' }} &middot; {{ m.created_at | human_date }}</div>
+            <div class="thread-body">{{ m.body }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">No messages yet. Use this channel to request missing information or share a status update.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('staff.reservation_message', reservation_id=reservation.id) }}" class="mt-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field">
+            <label class="label" for="body">Message the seeker</label>
+            <textarea class="textarea" id="body" name="body" rows="3" placeholder="Ask for details or share an update." required></textarea>
+          </div>
+          <button class="btn" type="submit">{{ icon('send', 'icon icon-sm') }} Send message</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -49,18 +98,18 @@
             <span class="strong">Request submitted</span>
             <div class="muted" style="font-size:.82rem">{{ reservation.created_at | human_date }}</div>
           </li>
-          <li class="{{ 'done' if reservation.status in [C.RESERVATION_APPROVED, C.RESERVATION_REJECTED] else ('current' if reservation.status == C.RESERVATION_PENDING else '') }}">
-            <span class="strong">Property team review</span>
+          <li class="{{ 'done' if reviews else ('current' if reservation.status == C.RESERVATION_PENDING else '') }}">
+            <span class="strong">Staff review</span>
             <div class="muted" style="font-size:.82rem">
-              {% if reservation.status == C.RESERVATION_PENDING %}Awaiting a decision.{% else %}Reviewed {{ reservation.reviewed_at | human_date }}.{% endif %}
+              {% if reviews %}Reviewed by {{ (reviews | last).staff.short_name }}.{% else %}Not reviewed yet.{% endif %}
             </div>
           </li>
-          <li class="{{ 'done' if reservation.status == C.RESERVATION_APPROVED else '' }}">
-            <span class="strong">Decision</span>
+          <li class="{{ 'done' if reservation.status in [C.RESERVATION_APPROVED, C.RESERVATION_REJECTED] else ('current' if reviews else '') }}">
+            <span class="strong">Owner decision</span>
             <div class="muted" style="font-size:.82rem">
               {% if reservation.status == C.RESERVATION_APPROVED %}Approved &mdash; {{ reservation.assigned_room.display_name if reservation.assigned_room else 'room assigned' }}.
               {% elif reservation.status == C.RESERVATION_REJECTED %}Declined.
-              {% else %}Pending.{% endif %}
+              {% else %}Awaiting the owner.{% endif %}
             </div>
           </li>
         </ul>
@@ -70,43 +119,55 @@
       </div>
     </div>
 
-    {% if reservation.status == C.RESERVATION_PENDING and can_approve %}
+    {% if reviews %}
     <div class="card">
-      <div class="card-header"><h3>{{ icon('check-circle-2', 'icon') }} Decide on this request</h3></div>
-      <form class="card-body" method="post" action="{{ url_for('staff.reservation_decide', reservation_id=reservation.id) }}">
+      <div class="card-header"><h3>{{ icon('clipboard-list', 'icon') }} Forwarded reviews</h3></div>
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for review in reviews %}
+        <li>
+          <span class="stat-icon">{{ icon('user-check') }}</span>
+          <div class="grow">
+            <span class="strong">{{ review.staff.short_name if review.staff else 'Staff' }} &middot; {{ review.action_label }}</span>
+            <div class="muted" style="font-size:.8rem">{{ review.created_at | human_date }}{% if review.note %} &middot; {{ review.note }}{% endif %}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if reservation.status == C.RESERVATION_PENDING and can_review %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('forward', 'icon') }} Forward to the owner</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('staff.reservation_forward', reservation_id=reservation.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="action" value="approve">
-        {% if room_available %}
-        <div class="notice mb-2">This request is for {{ reservation.room.display_name }} at {{ reservation.listing.name }}. Approval will reserve this listing.</div>
+        <div class="notice mb-2">{{ icon('info') }} You review and recommend; the owner makes the final approval decision.</div>
         <div class="field">
-          <label class="label" for="note">Note to the tenant (optional)</label>
-          <textarea class="textarea" id="note" name="note" rows="3"></textarea>
+          <label class="label" for="recommendation">Your recommendation</label>
+          <select class="select" id="recommendation" name="recommendation" required>
+            {% for value in recommendations %}
+            <option value="{{ value }}">{{ recommendation_labels[value] }}</option>
+            {% endfor %}
+          </select>
         </div>
-        <button class="btn btn-block" type="submit">{{ icon('check', 'icon icon-sm') }} Approve &amp; create tenancy</button>
-        {% else %}
-        <div class="notice notice-warn mb-2">{{ icon('alert-triangle') }} This room no longer has an open slot, so this request cannot be approved.</div>
-        {% endif %}
+        <div class="field">
+          <label class="label" for="note">Notes for the owner</label>
+          <textarea class="textarea" id="note" name="note" rows="3" placeholder="Summarise what you verified and any concerns."></textarea>
+        </div>
+        <button class="btn btn-block" type="submit">{{ icon('send', 'icon icon-sm') }} Forward review to owner</button>
       </form>
-      <div class="card-footer">
-        <form method="post" action="{{ url_for('staff.reservation_decide', reservation_id=reservation.id) }}" data-confirm="Decline this reservation request?">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="action" value="reject">
-          <input type="hidden" name="note" value="">
-          <button class="btn btn-danger btn-block" type="submit">{{ icon('x', 'icon icon-sm') }} Decline request</button>
-        </form>
-      </div>
     </div>
     {% elif reservation.status == C.RESERVATION_PENDING %}
     <div class="card">
       <div class="card-body">
-        <div class="notice notice-warn mb-0">{{ icon('lock') }} Your owner has not granted you permission to approve or decline reservations. You can still review the details.</div>
+        <div class="notice notice-warn mb-0">{{ icon('lock') }} You can review the details, but your owner has not granted you permission to forward reservation recommendations.</div>
       </div>
     </div>
     {% else %}
     <div class="card">
       <div class="card-body">
         <div class="row-between wrap">
-          <span class="muted">This reservation has already been decided.</span>
+          <span class="muted">This reservation has already been decided by the owner.</span>
           <a class="btn btn-outline btn-sm" href="{{ url_for('staff.reservations') }}">Back to list</a>
         </div>
       </div>

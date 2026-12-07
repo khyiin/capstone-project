@@ -1,0 +1,98 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Messages - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Messages{% endblock %}
+{% block page_title %}Messages{% endblock %}
+{% block page_sub %}<p class="sub">Report to your owner and coordinate with seekers on your assigned listings.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('inbox', 'icon') }} Inbox</h3><span class="badge badge-outline">{{ received | length }}</span></div>
+    {% if received %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for m in received %}
+      <li>
+        <span class="stat-icon">{{ icon('mail') }}</span>
+        <div class="grow">
+          <div class="row-between wrap" style="gap:.4rem">
+            <span class="strong">{{ m.sender.short_name if m.sender else 'System' }}</span>
+            {{ badge(m.category_label, m.category_tone) }}
+          </div>
+          {% if m.subject %}<div class="muted" style="font-size:.78rem">{{ m.subject }}</div>{% endif %}
+          <div style="font-size:.88rem;white-space:pre-wrap">{{ m.body }}</div>
+          <div class="muted" style="font-size:.74rem">{{ m.created_at | human_date }}</div>
+        </div>
+        {% if not m.is_read %}
+        <form method="post" action="{{ url_for('staff.message_read', message_id=m.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-ghost btn-sm" type="submit">Mark read</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No messages', 'Updates and instructions from your owner will appear here.', 'inbox') }}
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('send', 'icon') }} New message</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('staff.message_send') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label class="label" for="recipient_id">Recipient</label>
+          <select class="select" id="recipient_id" name="recipient_id" required>
+            <option value="">Select a recipient</option>
+            {% if owner %}<option value="{{ owner.id }}">{{ owner.full_name }} (owner)</option>{% endif %}
+            {% for seeker in seekers %}<option value="{{ seeker.id }}">{{ seeker.full_name }} (seeker)</option>{% endfor %}
+          </select>
+          <div class="help">You can message your owner or a seeker with a reservation on your listings.</div>
+        </div>
+        <div class="field">
+          <label class="label" for="category">Type</label>
+          <select class="select" id="category" name="category">
+            {% for value in categories %}
+            <option value="{{ value }}">{{ category_labels[value] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="subject">Subject (optional)</label>
+          <input class="input" id="subject" name="subject" maxlength="190" placeholder="Short summary">
+        </div>
+        <div class="field">
+          <label class="label" for="body">Message</label>
+          <textarea class="textarea" id="body" name="body" rows="4" required placeholder="Write your update, report or concern."></textarea>
+        </div>
+        <button class="btn btn-block" type="submit">{{ icon('send', 'icon icon-sm') }} Send</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('send', 'icon') }} Sent</h3><span class="badge badge-outline">{{ sent | length }}</span></div>
+      {% if sent %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for m in sent %}
+        <li>
+          <span class="stat-icon">{{ icon('send') }}</span>
+          <div class="grow">
+            <div class="row-between wrap" style="gap:.4rem">
+              <span class="strong">To {{ m.recipient.short_name if m.recipient else 'recipient' }}</span>
+              {{ badge(m.category_label, m.category_tone) }}
+            </div>
+            <div style="font-size:.88rem;white-space:pre-wrap">{{ m.body }}</div>
+            <div class="muted" style="font-size:.74rem">{{ m.created_at | human_date }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body"><p class="muted mb-0">You have not sent any messages yet.</p></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -31,7 +31,9 @@ from .operations import (
     Announcement,
     MaintenanceRequest,
     MaintenanceUpdate,
+    Message,
     Notification,
+    ReservationReview,
     Review,
     Task,
 )
@@ -68,5 +70,7 @@ __all__ = [
     "Task",
     "Review",
     "Notification",
+    "Message",
+    "ReservationReview",
     "ActivityLog",
 ]

@@ -1,0 +1,29 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, empty_state %}
+{% block title %}My activity - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}My activity{% endblock %}
+{% block page_title %}My activity{% endblock %}
+{% block page_sub %}<p class="sub">A record of the actions you performed on your assigned listings. Your owner can see these too.</p>{% endblock %}
+
+{% block content %}
+{% if entries %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td class="muted" style="white-space:nowrap">{{ e.created_at | human_date }}</td>
+          <td><span class="badge badge-outline">{{ e.action | replace('_', ' ') }}</span></td>
+          <td>{{ e.description or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No activity yet', 'Actions you take on your assigned listings will be logged here.', 'history') }}
+{% endif %}
+{% endblock %}

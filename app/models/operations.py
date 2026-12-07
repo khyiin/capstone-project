@@ -183,6 +183,71 @@ class Notification(db.Model):
     user = db.relationship("User", backref=db.backref("notifications", lazy="dynamic"))
 
 
+class Message(TimestampMixin, db.Model):
+    """A direct message exchanged between two actors.
+
+    Powers the staff <-> owner reporting/instruction channel and the
+    staff <-> seeker reservation conversation. ``reservation_id`` and
+    ``property_id`` carry the context so a message can be shown on the record it
+    belongs to and scoped to the right property.
+    """
+
+    __tablename__ = "messages"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sender_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    recipient_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="CASCADE"), index=True)
+    reservation_id = db.Column(db.Integer, db.ForeignKey("reservations.id", ondelete="CASCADE"), index=True)
+
+    subject = db.Column(db.String(190))
+    body = db.Column(db.Text, nullable=False)
+    category = db.Column(db.String(40), nullable=False, default=C.MESSAGE_GENERAL, index=True)
+    is_read = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    read_at = db.Column(db.DateTime)
+
+    sender = db.relationship("User", foreign_keys=[sender_id], backref=db.backref("sent_messages", lazy="dynamic"))
+    recipient = db.relationship("User", foreign_keys=[recipient_id], backref=db.backref("received_messages", lazy="dynamic"))
+    listing = db.relationship("Property")
+    reservation = db.relationship("Reservation")
+
+    @property
+    def category_label(self) -> str:
+        return C.MESSAGE_CATEGORY_LABELS.get(self.category, self.category)
+
+    @property
+    def category_tone(self) -> str:
+        return C.MESSAGE_CATEGORY_TONES.get(self.category, "muted")
+
+
+class ReservationReview(TimestampMixin, db.Model):
+    """A staff member's review of a reservation, forwarded to the owner.
+
+    Staff process and recommend; only the owner decides. This records who
+    reviewed the request, when and what they recommended so the owner can see
+    which staff member handled the record.
+    """
+
+    __tablename__ = "reservation_reviews"
+
+    id = db.Column(db.Integer, primary_key=True)
+    reservation_id = db.Column(db.Integer, db.ForeignKey("reservations.id", ondelete="CASCADE"), nullable=False, index=True)
+    staff_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    recommended_action = db.Column(db.String(20), nullable=False, default=C.REVIEW_RECOMMEND_APPROVE)
+    note = db.Column(db.Text)
+
+    reservation = db.relationship(
+        "Reservation",
+        backref=db.backref("reviews", cascade="all, delete-orphan", order_by="ReservationReview.created_at"),
+    )
+    staff = db.relationship("User", foreign_keys=[staff_id])
+
+    @property
+    def action_label(self) -> str:
+        return C.REVIEW_RECOMMENDATION_LABELS.get(self.recommended_action, self.recommended_action)
+
+
 class ActivityLog(db.Model):
     """Audit trail of important actions performed in the system."""
 

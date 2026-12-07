@@ -71,6 +71,49 @@
       </div>
     </div>
 
+    {% if reviews %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('clipboard-list', 'icon') }} Staff review</h3></div>
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for review in reviews %}
+        <li>
+          <span class="stat-icon">{{ icon('user-check') }}</span>
+          <div class="grow">
+            <span class="strong">{{ review.staff.full_name if review.staff else 'Staff' }} &middot; {{ review.action_label }}</span>
+            <div class="muted" style="font-size:.8rem">{{ review.created_at | human_date }}{% if review.note %} &middot; {{ review.note }}{% endif %}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('mail', 'icon') }} Conversation</h3></div>
+      <div class="card-body">
+        {% if thread %}
+        <div class="thread">
+          {% for m in thread %}
+          <div class="thread-item {{ 'from-me' if m.sender_id == current_user.id else 'from-them' }}">
+            <div class="thread-meta">{{ m.sender.short_name if m.sender else 'User' }} &middot; {{ m.created_at | human_date }}</div>
+            <div class="thread-body">{{ m.body }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">No messages on this reservation yet.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('owner.reservation_message', reservation_id=reservation.id) }}" class="mt-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field">
+            <label class="label" for="reply-body">Reply to the seeker</label>
+            <textarea class="textarea" id="reply-body" name="body" rows="3" placeholder="Send a status update or ask for details." required></textarea>
+          </div>
+          <button class="btn" type="submit">{{ icon('send', 'icon icon-sm') }} Send message</button>
+        </form>
+      </div>
+    </div>
+
     {% if reservation.status == C.RESERVATION_PENDING %}
     <div class="card">
       <div class="card-header"><h3>{{ icon('check-circle-2', 'icon') }} Approve reservation</h3></div>

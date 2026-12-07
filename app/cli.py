@@ -29,6 +29,7 @@ def register_cli(app: Flask) -> None:
     app.cli.add_command(empty_db)
     app.cli.add_command(upgrade_room_listing_schema)
     app.cli.add_command(upgrade_favorites_schema)
+    app.cli.add_command(upgrade_staff_schema)
     app.cli.add_command(mysql_schema)
 
 
@@ -271,6 +272,28 @@ def upgrade_favorites_schema() -> None:
         f"Favorites schema upgraded to room level: {moved} of {len(legacy)} favorite(s) "
         "kept and linked to a room. No listings were modified."
     )
+
+
+@click.command("upgrade-staff-schema")
+@with_appcontext
+def upgrade_staff_schema() -> None:
+    """Create the staff-operation tables (messages, reservation reviews).
+
+    Only new tables are created; no existing table or record is modified, so
+    live data is preserved. Safe to run repeatedly.
+    """
+    from sqlalchemy import inspect
+
+    from . import models  # noqa: F401
+
+    before = set(inspect(db.engine).get_table_names())
+    db.create_all()
+    after = set(inspect(db.engine).get_table_names())
+    created = sorted(after - before)
+    if created:
+        click.echo("Created table(s): " + ", ".join(created) + ".")
+    else:
+        click.echo("Staff-operation tables already exist; nothing to do.")
 
 
 @click.command("mysql-schema")

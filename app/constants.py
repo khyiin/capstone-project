@@ -296,6 +296,56 @@ ANNOUNCEMENT_VISIBILITY_LABELS = {
 }
 
 # ---------------------------------------------------------------------------
+# Messages (staff <-> owner, staff <-> seeker)
+# ---------------------------------------------------------------------------
+MESSAGE_GENERAL = "general"
+MESSAGE_REPORT = "report"
+MESSAGE_CONCERN = "concern"
+MESSAGE_INSTRUCTION = "instruction"
+MESSAGE_INQUIRY = "inquiry"
+MESSAGE_STATUS = "status"
+MESSAGE_PAYMENT = "payment"
+
+MESSAGE_CATEGORIES = (
+    MESSAGE_GENERAL,
+    MESSAGE_REPORT,
+    MESSAGE_CONCERN,
+    MESSAGE_INSTRUCTION,
+    MESSAGE_INQUIRY,
+    MESSAGE_STATUS,
+    MESSAGE_PAYMENT,
+)
+MESSAGE_CATEGORY_LABELS = {
+    MESSAGE_GENERAL: "General",
+    MESSAGE_REPORT: "Update / report",
+    MESSAGE_CONCERN: "Concern",
+    MESSAGE_INSTRUCTION: "Instruction",
+    MESSAGE_INQUIRY: "Inquiry",
+    MESSAGE_STATUS: "Reservation status",
+    MESSAGE_PAYMENT: "Payment matter",
+}
+MESSAGE_CATEGORY_TONES = {
+    MESSAGE_GENERAL: "muted",
+    MESSAGE_REPORT: "info",
+    MESSAGE_CONCERN: "warning",
+    MESSAGE_INSTRUCTION: "success",
+    MESSAGE_INQUIRY: "info",
+    MESSAGE_STATUS: "info",
+    MESSAGE_PAYMENT: "warning",
+}
+
+# A staff review of a reservation only *recommends*; the owner decides.
+REVIEW_RECOMMEND_APPROVE = "approve"
+REVIEW_RECOMMEND_REJECT = "reject"
+REVIEW_RECOMMEND_INFO = "info"
+REVIEW_RECOMMENDATIONS = (REVIEW_RECOMMEND_APPROVE, REVIEW_RECOMMEND_REJECT, REVIEW_RECOMMEND_INFO)
+REVIEW_RECOMMENDATION_LABELS = {
+    REVIEW_RECOMMEND_APPROVE: "Recommend approval",
+    REVIEW_RECOMMEND_REJECT: "Recommend decline",
+    REVIEW_RECOMMEND_INFO: "Needs more information",
+}
+
+# ---------------------------------------------------------------------------
 # Tasks
 # ---------------------------------------------------------------------------
 TASK_OPEN = "open"

@@ -43,11 +43,20 @@ def index():
         query = query.filter_by(accommodation_type=atype)
     if barangay in C.BARANGAYS:
         query = query.filter_by(barangay=barangay)
+    # Newly added rooms are always surfaced first: the rail is ordered by the
+    # room's own creation time (falling back to the property's), so a room added
+    # to an older listing still appears on the landing page without any manual
+    # front-end change.
     featured = []
-    for prop in query.order_by(Property.created_at.desc()).all():
+    for prop in query.all():
         for room in prop.rooms:
             if room.is_reservable and (not price_max or float(room.monthly_price or 0) <= price_max):
-                featured.append({"property": prop, "room": room})
+                featured.append({
+                    "property": prop,
+                    "room": room,
+                    "added": room.created_at or prop.created_at,
+                })
+    featured.sort(key=lambda entry: entry["added"] or entry["property"].created_at, reverse=True)
     featured = featured[:12]
 
     destinations = (

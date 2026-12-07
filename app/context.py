@@ -33,6 +33,7 @@ def inject_globals() -> dict:
         "APP_TAGLINE": "Affordable residential rentals in Minglanilla, Cebu",
         "C": C,
         "current_year": date.today().year,
+        "today": date.today(),
         "unread_notifications": unread,
         "favorite_ids": favorite_ids,
         "favorite_room_ids": favorite_room_ids,

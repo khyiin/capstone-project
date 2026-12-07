@@ -11,9 +11,10 @@
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.reservations', 'owner.reservation_detail'] }}" href="{{ url_for('owner.reservations') }}">{{ icon('bookmark-check') }} Reservations</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.tenants', 'owner.tenant_detail'] }}" href="{{ url_for('owner.tenants') }}">{{ icon('users') }} Tenants</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.payments', 'owner.payment_detail'] }}" href="{{ url_for('owner.payments') }}">{{ icon('receipt') }} Payments</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'owner.messages' }}" href="{{ url_for('owner.messages') }}">{{ icon('mail') }} Messages</a>
 
   <div class="nav-group-label">Team</div>
-  <a class="nav-link {{ 'active' if request.endpoint in ['owner.staff', 'owner.staff_form'] }}" href="{{ url_for('owner.staff') }}">{{ icon('user-cog') }} Staff &amp; permissions</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['owner.staff', 'owner.staff_form', 'owner.staff_activity'] }}" href="{{ url_for('owner.staff') }}">{{ icon('user-cog') }} Staff &amp; permissions</a>
 
   <div class="nav-group-label">Account</div>
   <a class="nav-link {{ 'active' if request.endpoint == 'owner.notifications' }}" href="{{ url_for('owner.notifications') }}">{{ icon('bell') }} Notifications{% if unread_notifications %}<span class="nav-badge">{{ unread_notifications }}</span>{% endif %}</a>

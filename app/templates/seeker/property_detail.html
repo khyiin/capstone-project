@@ -247,7 +247,7 @@
               <input class="input" type="text" name="stay_duration_months" value="{{ form.stay_duration_months.data or '' }}" placeholder="e.g. 6 months, 1 year, 18 months" autocomplete="off">
               <div class="help">Type how long you plan to stay &mdash; for example 6 months, 1 year, or 18 months.</div>
             </div>
-            {{ render_field(form.move_in_date) }}
+            {{ render_field(form.move_in_date, min_value=today.isoformat(), help='Choose today or a later date.') }}
             {{ render_field(form.contact_phone, placeholder='e.g. 0917 000 0000') }}
             {{ render_field(form.message, placeholder='Anything the owner should know?') }}
             <button class="btn btn-block" type="submit">{{ icon('send', 'icon icon-sm') }} Send reservation request</button>

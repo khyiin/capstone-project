@@ -1,0 +1,113 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Rooms &amp; slots - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Rooms &amp; availability{% endblock %}
+{% block page_title %}Rooms &amp; availability{% endblock %}
+{% block page_sub %}<p class="sub">Update availability and record check-ins and check-outs for your assigned listings.</p>{% endblock %}
+
+{% block content %}
+{% if properties | length > 1 %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('staff.rooms') }}">
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All assigned listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Filter</button></div>
+</form>
+{% endif %}
+
+{% if sections %}
+<div class="stack">
+  {% for section in sections %}
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('building-2', 'icon') }} {{ section.property.name }}</h3>
+      <span class="badge badge-outline">{{ section.rooms | length }} room(s)</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Room</th><th>Floor</th><th class="num">Slots open</th><th>Availability</th><th>Occupants</th><th class="text-right">Update</th></tr>
+        </thead>
+        <tbody>
+          {% for room in section.rooms %}
+          <tr>
+            <td class="strong">{{ room.display_name }}</td>
+            <td>{{ room.floor or '-' }}</td>
+            <td class="num">{{ room.open_slots }} / {{ room.capacity }}</td>
+            <td>{{ badge(room.availability_label, room.availability_tone) }}</td>
+            <td>
+              {% if room.active_occupants %}
+              <div class="chip-list">
+                {% for occ in room.active_occupants %}
+                <span class="chip">{{ occ.tenant.short_name }}</span>
+                {% endfor %}
+              </div>
+              {% else %}
+              <span class="muted">No occupants</span>
+              {% endif %}
+            </td>
+            <td class="text-right">
+              <details class="inline-details">
+                <summary class="btn btn-outline btn-sm">{{ icon('pencil', 'icon icon-sm') }} Manage</summary>
+                <div class="inline-panel">
+                  <form method="post" action="{{ url_for('staff.room_update', room_id=room.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ request.full_path }}">
+                    <div class="field">
+                      <label class="label" for="status-{{ room.id }}">Status</label>
+                      <select class="select" id="status-{{ room.id }}" name="status">
+                        {% for value in room_statuses %}
+                        <option value="{{ value }}" {{ 'selected' if room.status == value }}>{{ room_status_labels[value] }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label class="label" for="capacity-{{ room.id }}">Capacity</label>
+                      <input class="input" type="number" id="capacity-{{ room.id }}" name="capacity" min="{{ room.occupied_slots }}" max="30" value="{{ room.capacity }}">
+                    </div>
+                    <button class="btn btn-block btn-sm" type="submit">{{ icon('check', 'icon icon-sm') }} Save availability</button>
+                  </form>
+
+                  {% if room.active_occupants %}
+                  <div class="section-title mt-2">Record stay</div>
+                  {% for occ in room.active_occupants %}
+                  <div class="row-between" style="gap:.5rem;padding:.35rem 0">
+                    <span class="muted" style="font-size:.82rem">{{ occ.tenant.short_name }}</span>
+                    <span style="display:flex;gap:.35rem">
+                      <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="check_in">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button class="btn btn-ghost btn-sm" type="submit">Check in</button>
+                      </form>
+                      <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}" data-confirm="Record check-out for {{ occ.tenant.short_name }}?">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="check_out">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button class="btn btn-ghost btn-sm" type="submit">Check out</button>
+                      </form>
+                    </span>
+                  </div>
+                  {% endfor %}
+                  {% endif %}
+                </div>
+              </details>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+{{ empty_state('No rooms to manage', 'Rooms from your assigned listings will appear here.', 'door-open') }}
+{% endif %}
+{% endblock %}

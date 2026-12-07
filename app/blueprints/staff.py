@@ -4,9 +4,19 @@ Staff assist an owner with day-to-day operations, but only within the listings
 they have been assigned and only up to the permissions their owner granted.
 Every query is scoped to those assignments; a staff member never sees another
 owner's records and hidden navigation is never treated as protection.
+
+Authority boundaries enforced here:
+
+* Staff *process and recommend* reservations, then forward them to the owner.
+  Only the owner may approve or reject and create the tenancy.
+* Staff may update room availability and record check-ins/check-outs, but may
+  not mark a partially occupied room as fully occupied while slots remain.
+* Payments are read-only: a payment only becomes successful through a verified
+  PayMongo transaction, never a manual staff action.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 
 from flask import (
@@ -27,14 +37,18 @@ from ..forms import (
     ProfileForm,
 )
 from ..models import (
+    ActivityLog,
+    Message,
     Notification,
     Payment,
     Property,
     PropertyStaff,
     RentalAgreement,
     Reservation,
+    ReservationReview,
     Room,
     RoomOccupant,
+    Task,
     User,
 )
 from ..security import staff_required
@@ -105,6 +119,32 @@ def _payment_or_404(payment_id: int) -> Payment:
     return payment
 
 
+def _room_or_404(room_id: int) -> Room:
+    room = db.session.get(Room, room_id)
+    if room is None or room.property_id not in _property_ids():
+        abort(404)
+    return room
+
+
+def _occupant_or_404(occupant_id: int) -> RoomOccupant:
+    occupant = db.session.get(RoomOccupant, occupant_id)
+    if occupant is None or occupant.room is None or occupant.room.property_id not in _property_ids():
+        abort(404)
+    return occupant
+
+
+def _owner() -> User | None:
+    return current_user.owner
+
+
+def _back_to(default_endpoint: str, **values):
+    """Redirect to a safe, same-site ``next`` target or a default endpoint."""
+    target = request.form.get("next") or request.args.get("next") or ""
+    if target.startswith("/") and not target.startswith("//"):
+        return redirect(target)
+    return redirect(url_for(default_endpoint, **values))
+
+
 # ---------------------------------------------------------------------------
 # Dashboard
 # ---------------------------------------------------------------------------
@@ -118,17 +158,49 @@ def dashboard():
         .all()
     )
     payments = Payment.query.filter(Payment.property_id.in_(prop_ids or [0])).all()
+    rooms = Room.query.filter(Room.property_id.in_(prop_ids or [0])).all()
+    agreements = RentalAgreement.query.filter(
+        RentalAgreement.property_id.in_(prop_ids or [0]),
+        RentalAgreement.status == C.AGREEMENT_ACTIVE,
+    ).all()
+    tasks = (
+        Task.query.filter(Task.assigned_to_id == current_user.id, Task.status.in_([C.TASK_OPEN, C.TASK_IN_PROGRESS]))
+        .order_by(Task.due_date.is_(None), Task.due_date)
+        .all()
+    )
+    forwarded = (
+        db.session.query(ReservationReview.reservation_id)
+        .join(Reservation, Reservation.id == ReservationReview.reservation_id)
+        .filter(Reservation.property_id.in_(prop_ids or [0]), Reservation.status == C.RESERVATION_PENDING)
+        .distinct()
+        .count()
+    )
+    unread_messages = Message.query.filter_by(recipient_id=current_user.id, is_read=False).count()
 
+    today = date.today()
     stats = {
         "assigned_properties": len(prop_ids),
         "pending_reservations": sum(1 for r in reservations if r.status == C.RESERVATION_PENDING),
+        "forwarded_reservations": forwarded,
+        "approved_reservations": sum(1 for r in reservations if r.status == C.RESERVATION_APPROVED),
+        "upcoming_checkins": sum(
+            1 for r in reservations
+            if r.status == C.RESERVATION_APPROVED and r.move_in_date and r.move_in_date >= today
+        ),
+        "open_slots": sum(r.open_slots for r in rooms),
+        "total_slots": sum(int(r.capacity or 0) for r in rooms),
+        "active_tenants": len({a.tenant_id for a in agreements}),
         "outstanding": sum(p.balance for p in payments if not p.is_settled),
+        "unread_messages": unread_messages,
+        "open_tasks": len(tasks),
     }
     return render_template(
         "staff/dashboard.html",
         stats=stats,
         reservations=reservations[:5],
         payments=payments[:5],
+        rooms=rooms[:6],
+        tasks=tasks[:5],
         perm=_perm(),
     )
 
@@ -170,6 +242,25 @@ def reservations():
     )
 
 
+def _thread_for_reservation(reservation: Reservation) -> list[Message]:
+    return (
+        Message.query.filter_by(reservation_id=reservation.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+
+
+def _mark_thread_read(messages) -> None:
+    changed = False
+    for message in messages:
+        if message.recipient_id == current_user.id and not message.is_read:
+            message.is_read = True
+            message.read_at = datetime.utcnow()
+            changed = True
+    if changed:
+        db.session.commit()
+
+
 @staff_bp.route("/reservations/<int:reservation_id>")
 @staff_required
 def reservation_detail(reservation_id):
@@ -177,111 +268,234 @@ def reservation_detail(reservation_id):
         abort(403)
     reservation = _reservation_or_404(reservation_id)
     room = reservation.room
+    thread = _thread_for_reservation(reservation)
+    _mark_thread_read(thread)
     return render_template(
         "staff/reservation_detail.html",
         reservation=reservation,
         room_available=bool(
             room and room.is_reservable and max(1, int(reservation.occupants or 1)) <= room.open_slots
         ),
-        can_approve=_can("can_approve_reservations"),
+        can_review=_can("can_approve_reservations"),
+        reviews=reservation.reviews,
+        thread=thread,
+        recommendations=C.REVIEW_RECOMMENDATIONS,
+        recommendation_labels=C.REVIEW_RECOMMENDATION_LABELS,
+        owner=_owner(),
     )
 
 
-@staff_bp.route("/reservations/<int:reservation_id>/decide", methods=["POST"])
+@staff_bp.route("/reservations/<int:reservation_id>/forward", methods=["POST"])
 @staff_required
-def reservation_decide(reservation_id):
+def reservation_forward(reservation_id):
+    """Forward a reviewed request to the owner for the final decision.
+
+    Staff never approve or reject: they record a recommendation and the owner
+    keeps the authority to decide.
+    """
     if not _can("can_approve_reservations"):
         abort(403)
     reservation = _reservation_or_404(reservation_id)
-    action = (request.form.get("action") or "").strip()
-    note = (request.form.get("note") or "").strip() or None
-
     if reservation.status != C.RESERVATION_PENDING:
         flash("This reservation has already been decided.", "warning")
         return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
 
-    if action == "reject":
-        reservation.status = C.RESERVATION_REJECTED
-        reservation.decision_note = note or "Declined by the property team."
-        reservation.reviewed_by_id = current_user.id
-        reservation.reviewed_at = datetime.utcnow()
-        notify(reservation.tenant_id, "Reservation declined",
-               message=f"Your reservation {reservation.reference_code} was declined.",
-               category="reservation", link=url_for("seeker.reservations"), commit=False)
-        record_activity("reject_reservation", entity_type="reservation", entity_id=reservation.id,
-                        description=f"Declined reservation {reservation.reference_code}.", commit=False)
-        db.session.commit()
-        flash("Reservation declined. The tenant has been notified.", "info")
-        return redirect(url_for("staff.reservations"))
+    recommendation = (request.form.get("recommendation") or "").strip()
+    note = (request.form.get("note") or "").strip() or None
+    if recommendation not in C.REVIEW_RECOMMENDATIONS:
+        flash("Choose what you recommend for this request.", "error")
+        return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+    if recommendation == C.REVIEW_RECOMMEND_INFO and not note:
+        flash("Explain which information the seeker still needs to provide.", "error")
+        return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
 
-    if action == "approve":
-        room_id = reservation.room_id
-        room = db.session.get(Room, room_id) if room_id else None
-        requested = max(1, int(reservation.occupants or 1))
-        if room is None or room.property_id != reservation.property_id:
-            flash("Please assign a valid room for this reservation.", "error")
-            return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
-        if not room.is_reservable:
-            flash("That room is no longer available for new reservations.", "error")
-            return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
-        if requested > room.open_slots:
+    owner_id = reservation.listing.owner_id
+    db.session.add(ReservationReview(
+        reservation_id=reservation.id, staff_id=current_user.id,
+        recommended_action=recommendation, note=note,
+    ))
+    # The forwarded note also lands in the owner's message inbox.
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=owner_id,
+        reservation_id=reservation.id, property_id=reservation.property_id,
+        subject=f"Reservation {reservation.reference_code}",
+        category=C.MESSAGE_REPORT,
+        body=note or C.REVIEW_RECOMMENDATION_LABELS[recommendation],
+    ))
+    notify(owner_id, "Reservation ready for your decision",
+           message=(f"{current_user.full_name} reviewed {reservation.reference_code} and recommends: "
+                    f"{C.REVIEW_RECOMMENDATION_LABELS[recommendation]}."),
+           category="reservation",
+           link=url_for("owner.reservation_detail", reservation_id=reservation.id), commit=False)
+    record_activity("forward_reservation", entity_type="reservation", entity_id=reservation.id,
+                    description=(f"Forwarded {reservation.reference_code} to the owner "
+                                 f"({C.REVIEW_RECOMMENDATION_LABELS[recommendation]})."), commit=False)
+    db.session.commit()
+    flash("Request forwarded to the owner for final approval. You will be notified of the decision.", "success")
+    return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+
+
+@staff_bp.route("/reservations/<int:reservation_id>/message", methods=["POST"])
+@staff_required
+def reservation_message(reservation_id):
+    """Message the seeker about their reservation (request info / status)."""
+    if not _can("can_view_reservations"):
+        abort(403)
+    reservation = _reservation_or_404(reservation_id)
+    body = (request.form.get("body") or "").strip()
+    if len(body) < 2:
+        flash("Write a message before sending.", "error")
+        return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=reservation.tenant_id,
+        reservation_id=reservation.id, property_id=reservation.property_id,
+        subject=f"Reservation {reservation.reference_code}",
+        category=C.MESSAGE_INQUIRY, body=body,
+    ))
+    notify(reservation.tenant_id, f"New message about {reservation.reference_code}",
+           message=body[:140], category="message",
+           link=url_for("seeker.reservation_detail", reservation_id=reservation.id), commit=False)
+    record_activity("message_seeker", entity_type="reservation", entity_id=reservation.id,
+                    description=f"Messaged the seeker about {reservation.reference_code}.", commit=False)
+    db.session.commit()
+    flash("Your message was sent to the seeker.", "success")
+    return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+
+
+# ---------------------------------------------------------------------------
+# Rooms & availability
+# ---------------------------------------------------------------------------
+@staff_bp.route("/rooms")
+@staff_required
+def rooms():
+    if not _can("can_manage_rooms"):
+        abort(403)
+    prop_ids = _property_ids()
+    property_id = _to_int(request.args.get("property_id")) or 0
+    query = Room.query.filter(Room.property_id.in_(prop_ids or [0]))
+    if property_id and property_id in prop_ids:
+        query = query.filter(Room.property_id == property_id)
+    items = query.order_by(Room.property_id, Room.room_number).all()
+    sections = []
+    for prop in _properties():
+        prop_rooms = [r for r in items if r.property_id == prop.id]
+        if prop_rooms:
+            sections.append({"property": prop, "rooms": prop_rooms})
+    return render_template(
+        "staff/rooms.html",
+        sections=sections,
+        properties=_properties(),
+        property_id=property_id,
+        room_statuses=C.ROOM_STATUSES,
+        room_status_labels=C.ROOM_STATUS_LABELS,
+    )
+
+
+@staff_bp.route("/rooms/<int:room_id>/update", methods=["POST"])
+@staff_required
+def room_update(room_id):
+    if not _can("can_manage_rooms"):
+        abort(403)
+    room = _room_or_404(room_id)
+    status = (request.form.get("status") or "").strip()
+    capacity = _to_int(request.form.get("capacity"))
+
+    if status not in C.ROOM_STATUSES:
+        flash("Choose a valid room status.", "error")
+        return _back_to("staff.rooms")
+
+    # A partially occupied room must never be marked fully occupied while it
+    # still has open slots; availability is derived from real occupancy.
+    if status == C.ROOM_STATUS_OCCUPIED and room.is_reservable:
+        flash(
+            f"Room {room.room_number} still has {room.open_slots} open slot(s), so it cannot be "
+            "marked fully occupied. Use 'Under maintenance' or 'Unavailable' to block it instead.",
+            "error",
+        )
+        return _back_to("staff.rooms")
+
+    if capacity is not None:
+        if capacity < room.occupied_slots:
             flash(
-                f"Room {room.room_number} has only {room.open_slots} open slot(s) left, "
-                f"but this request needs {requested}.",
+                f"Capacity cannot be below the {room.occupied_slots} approved occupant(s) already in "
+                f"Room {room.room_number}.",
                 "error",
             )
-            return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+            return _back_to("staff.rooms")
+        room.capacity = capacity
 
-        rent = float(room.monthly_price)
-        policies = ", ".join(reservation.listing.policy_summary)
-        agreement = RentalAgreement(
-            reservation_id=reservation.id,
-            tenant_id=reservation.tenant_id,
-            property_id=reservation.property_id,
-            room_id=room.id,
-            monthly_rent=rent,
-            security_deposit=0,
-            advance_payment=0,
-            start_date=reservation.move_in_date or date.today(),
-            status=C.AGREEMENT_ACTIVE,
-            signed_at=datetime.utcnow(),
-            terms=(f"Monthly rent PHP {rent:,.2f} due on the 5th." + (f" {policies}." if policies else "")),
-        )
-        db.session.add(agreement)
+    room.status = status
+    db.session.flush()
+    room.sync_status()
+    record_activity("update_room", entity_type="room", entity_id=room.id,
+                    description=(f"Updated Room {room.room_number}: status {room.status_label}, "
+                                 f"capacity {room.capacity}."), commit=False)
+    db.session.commit()
+    flash(f"Room {room.room_number} updated. Availability now {room.availability_label}.", "success")
+    return _back_to("staff.rooms")
+
+
+@staff_bp.route("/occupants/<int:occupant_id>/action", methods=["POST"])
+@staff_required
+def occupant_action(occupant_id):
+    """Record a physical check-in or check-out for an occupant."""
+    if not (_can("can_manage_rooms") or _can("can_manage_tenants")):
+        abort(403)
+    occupant = _occupant_or_404(occupant_id)
+    action = (request.form.get("action") or "").strip()
+    room = occupant.room
+    owner_id = room.listing.owner_id
+    today = date.today()
+
+    if action == "check_in":
+        if occupant.status != "active":
+            flash("This occupant has already moved out.", "warning")
+            return _back_to("staff.rooms")
+        occupant.move_in_date = today
+        if occupant.agreement:
+            occupant.agreement.start_date = today
         db.session.flush()
-        db.session.add(RoomOccupant(
-            room=room, tenant_id=reservation.tenant_id, agreement_id=agreement.id,
-            move_in_date=reservation.move_in_date or date.today(), monthly_rent=rent, status="active",
-        ))
-        db.session.flush()
-
-        # Guard against a concurrent approval that filled the slot first so the
-        # room can never be overbooked: real occupancy is re-checked after the
-        # occupant row is written, and the whole approval is rolled back if it
-        # would exceed capacity.
-        if room.occupied_slots > room.capacity:
-            db.session.rollback()
-            flash("This room was just filled by another approval, so this request could not be approved.", "error")
-            return redirect(url_for("staff.reservation_detail", reservation_id=reservation_id))
-
         room.sync_status()
-        reservation.status = C.RESERVATION_APPROVED
-        reservation.assigned_room_id = room.id
-        reservation.reviewed_by_id = current_user.id
-        reservation.reviewed_at = datetime.utcnow()
-        reservation.decision_note = note
-
-        notify(reservation.tenant_id, "Reservation approved",
-               message=f"Your reservation {reservation.reference_code} is approved. Your rental home is now open.",
-               category="reservation", link=url_for("seeker.rental_home"), commit=False)
-        record_activity("approve_reservation", entity_type="reservation", entity_id=reservation.id,
-                        description=f"Approved reservation {reservation.reference_code}; tenancy created.", commit=False)
+        notify(owner_id, "Tenant checked in",
+               message=f"{occupant.tenant.short_name} checked in to Room {room.room_number}.",
+               category="tenant", link=url_for("owner.tenant_detail", tenant_id=occupant.tenant_id), commit=False)
+        record_activity("record_check_in", entity_type="room_occupant", entity_id=occupant.id,
+                        description=f"Recorded check-in for {occupant.tenant.short_name} in Room {room.room_number}.", commit=False)
         db.session.commit()
-        flash("Reservation approved. A tenancy was created and the tenant notified.", "success")
-        return redirect(url_for("staff.tenant_detail", tenant_id=reservation.tenant_id))
+        flash(f"Check-in recorded for {occupant.tenant.short_name}.", "success")
+        return _back_to("staff.rooms")
 
-    flash("Choose whether to approve or reject the reservation.", "error")
-    return redirect(url_for("staff.reservation_detail", reservation_id=reservation.id))
+    if action == "check_out":
+        if occupant.status != "active":
+            flash("This occupant is already marked as moved out.", "warning")
+            return _back_to("staff.rooms")
+        _perform_check_out(occupant, today)
+        room.sync_status()
+        notify(owner_id, "Tenant checked out",
+               message=f"{occupant.tenant.short_name} checked out of Room {room.room_number}.",
+               category="tenant", link=url_for("owner.tenant_detail", tenant_id=occupant.tenant_id), commit=False)
+        record_activity("record_check_out", entity_type="room_occupant", entity_id=occupant.id,
+                        description=f"Recorded check-out for {occupant.tenant.short_name} from Room {room.room_number}.", commit=False)
+        db.session.commit()
+        flash(f"Check-out recorded. Room {room.room_number} now has {room.open_slots} open slot(s).", "success")
+        return _back_to("staff.rooms")
+
+    flash("Unknown action.", "error")
+    return _back_to("staff.rooms")
+
+
+def _perform_check_out(occupant: RoomOccupant, when: date) -> None:
+    """End an occupant's stay and close their agreement (frees the slot)."""
+    occupant.status = "moved_out"
+    occupant.move_out_date = when
+    if occupant.agreement:
+        occupant.agreement.status = C.AGREEMENT_ENDED
+        occupant.agreement.end_date = when
+        for other in occupant.agreement.occupants:
+            if other.status == "active" and other.id != occupant.id:
+                other.status = "moved_out"
+                other.move_out_date = when
 
 
 # ---------------------------------------------------------------------------
@@ -337,17 +551,56 @@ def tenant_detail(tenant_id):
             Payment.property_id.in_(_property_ids() or [0]),
         ).order_by(Payment.due_date.desc()).all()
     )
+    occupants = (
+        RoomOccupant.query.join(Room)
+        .filter(Room.property_id.in_(_property_ids() or [0]), RoomOccupant.tenant_id == tenant_id)
+        .order_by(RoomOccupant.status, RoomOccupant.created_at.desc())
+        .all()
+    )
     return render_template(
         "staff/tenant_detail.html",
         tenant=tenant,
         agreements=agreements,
         payments=payments,
+        occupants=occupants,
         outstanding=sum(p.balance for p in payments if not p.is_settled),
+        can_manage_rooms=_can("can_manage_rooms"),
     )
 
 
+@staff_bp.route("/tenants/<int:tenant_id>/update", methods=["POST"])
+@staff_required
+def tenant_update(tenant_id):
+    """Update the tenant details staff are permitted to maintain."""
+    if not _can("can_manage_tenants"):
+        abort(403)
+    if tenant_id not in _tenant_ids():
+        abort(404)
+    tenant = db.session.get(User, tenant_id)
+
+    phone = (request.form.get("phone") or "").strip()
+    barangay = (request.form.get("barangay") or "").strip()
+    address_line = (request.form.get("address_line") or "").strip()
+
+    if phone and not (7 <= len(re.sub(r"\D", "", phone)) <= 15):
+        flash("Enter a valid contact number (7 to 15 digits).", "error")
+        return redirect(url_for("staff.tenant_detail", tenant_id=tenant_id))
+    if barangay and barangay not in C.BARANGAYS:
+        flash("Choose a valid barangay.", "error")
+        return redirect(url_for("staff.tenant_detail", tenant_id=tenant_id))
+
+    tenant.phone = phone or tenant.phone
+    tenant.barangay = barangay or tenant.barangay
+    tenant.address_line = address_line or tenant.address_line
+    record_activity("update_tenant", entity_type="user", entity_id=tenant.id,
+                    description=f"Updated tenant details for {tenant.short_name}.", commit=False)
+    db.session.commit()
+    flash("Tenant details updated.", "success")
+    return redirect(url_for("staff.tenant_detail", tenant_id=tenant_id))
+
+
 # ---------------------------------------------------------------------------
-# Payments
+# Payments (read-only monitoring + report to owner)
 # ---------------------------------------------------------------------------
 @staff_bp.route("/payments")
 @staff_required
@@ -381,7 +634,176 @@ def payment_detail(payment_id):
     if not _can("can_record_payments"):
         abort(403)
     payment = _payment_or_404(payment_id)
-    return render_template("staff/payment_detail.html", payment=payment)
+    return render_template("staff/payment_detail.html", payment=payment, owner=_owner())
+
+
+@staff_bp.route("/payments/<int:payment_id>/report", methods=["POST"])
+@staff_required
+def payment_report(payment_id):
+    """Report an unpaid balance or payment concern to the owner."""
+    if not _can("can_record_payments"):
+        abort(403)
+    payment = _payment_or_404(payment_id)
+    owner_id = payment.listing.owner_id
+    note = (request.form.get("note") or "").strip()
+    if len(note) < 5:
+        flash("Describe the payment concern before reporting it.", "error")
+        return redirect(url_for("staff.payment_detail", payment_id=payment.id))
+
+    body = (f"{payment.tenant.short_name} - {payment.period_label or payment.billing_period}: "
+            f"balance {payment.balance:,.2f} ({payment.status_label}). {note}")
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=owner_id, property_id=payment.property_id,
+        subject=f"Payment concern - {payment.tenant.short_name}",
+        category=C.MESSAGE_PAYMENT, body=body,
+    ))
+    notify(owner_id, "Payment concern reported",
+           message=body[:140], category="payment",
+           link=url_for("owner.payment_detail", payment_id=payment.id), commit=False)
+    record_activity("report_payment", entity_type="payment", entity_id=payment.id,
+                    description=f"Reported a payment concern for {payment.tenant.short_name}.", commit=False)
+    db.session.commit()
+    flash("Payment concern reported to the owner.", "success")
+    return redirect(url_for("staff.payment_detail", payment_id=payment.id))
+
+
+# ---------------------------------------------------------------------------
+# Messages (staff <-> owner, staff <-> seeker)
+# ---------------------------------------------------------------------------
+def _contactable_seekers() -> list[User]:
+    """Seekers with a reservation on one of this staff member's properties."""
+    prop_ids = _property_ids()
+    if not prop_ids:
+        return []
+    rows = (
+        db.session.query(User)
+        .join(Reservation, Reservation.tenant_id == User.id)
+        .filter(Reservation.property_id.in_(prop_ids))
+        .distinct()
+        .order_by(User.first_name)
+        .all()
+    )
+    return rows
+
+
+@staff_bp.route("/messages")
+@staff_required
+def messages():
+    received = (
+        Message.query.filter_by(recipient_id=current_user.id)
+        .order_by(Message.created_at.desc()).limit(100).all()
+    )
+    sent = (
+        Message.query.filter_by(sender_id=current_user.id)
+        .order_by(Message.created_at.desc()).limit(100).all()
+    )
+    return render_template(
+        "staff/messages.html",
+        received=received,
+        sent=sent,
+        owner=_owner(),
+        seekers=_contactable_seekers(),
+        categories=C.MESSAGE_CATEGORIES,
+        category_labels=C.MESSAGE_CATEGORY_LABELS,
+    )
+
+
+def _allowed_recipient(recipient_id: int) -> User | None:
+    """Return the recipient only if this staff member may message them."""
+    recipient = db.session.get(User, recipient_id)
+    if recipient is None:
+        return None
+    owner = _owner()
+    if owner is not None and recipient.id == owner.id:
+        return recipient
+    # A seeker is contactable only if they have a reservation on an assigned property.
+    if recipient.is_seeker and recipient.id in {u.id for u in _contactable_seekers()}:
+        return recipient
+    return None
+
+
+@staff_bp.route("/messages/send", methods=["POST"])
+@staff_required
+def message_send():
+    recipient_id = _to_int(request.form.get("recipient_id"))
+    body = (request.form.get("body") or "").strip()
+    category = (request.form.get("category") or C.MESSAGE_GENERAL).strip()
+    subject = (request.form.get("subject") or "").strip() or None
+    reservation_id = _to_int(request.form.get("reservation_id"))
+
+    recipient = _allowed_recipient(recipient_id) if recipient_id else None
+    if recipient is None:
+        flash("Choose a valid recipient (your owner or a seeker with a reservation on your listings).", "error")
+        return redirect(url_for("staff.messages"))
+    if len(body) < 2:
+        flash("Write a message before sending.", "error")
+        return redirect(url_for("staff.messages"))
+    if category not in C.MESSAGE_CATEGORIES:
+        category = C.MESSAGE_GENERAL
+
+    reservation = db.session.get(Reservation, reservation_id) if reservation_id else None
+    if reservation is not None and (
+        reservation.property_id not in _property_ids()
+        or reservation.tenant_id != recipient.id
+    ):
+        reservation = None
+
+    if reservation is not None:
+        property_id = reservation.property_id
+        reference = reservation.reference_code
+    else:
+        property_id = request.form.get("property_id", type=int)
+        if property_id not in _property_ids():
+            property_id = None
+        reference = None
+
+    db.session.add(Message(
+        sender_id=current_user.id, recipient_id=recipient.id,
+        property_id=property_id,
+        reservation_id=reservation.id if reservation else None,
+        subject=subject or (f"Reservation {reference}" if reference else "Message"),
+        category=category, body=body,
+    ))
+    if reservation is not None and recipient.is_seeker:
+        link = url_for("seeker.reservation_detail", reservation_id=reservation.id)
+    else:
+        link = url_for("owner.messages")
+    notify(recipient.id, f"Message from {current_user.short_name}",
+           message=body[:140], category="message", link=link, commit=False)
+    record_activity("send_message", entity_type="user", entity_id=recipient.id,
+                    description=f"Messaged {recipient.short_name}.", commit=False)
+    db.session.commit()
+    flash("Message sent.", "success")
+    return _back_to("staff.messages")
+
+
+@staff_bp.route("/messages/<int:message_id>/read", methods=["POST"])
+@staff_required
+def message_read(message_id):
+    item = db.session.get(Message, message_id)
+    if item is None or item.recipient_id != current_user.id:
+        abort(404)
+    item.is_read = True
+    item.read_at = datetime.utcnow()
+    db.session.commit()
+    if item.reservation_id:
+        return redirect(url_for("staff.reservation_detail", reservation_id=item.reservation_id))
+    return redirect(url_for("staff.messages"))
+
+
+# ---------------------------------------------------------------------------
+# Activity (owner-visible record of what this staff member did)
+# ---------------------------------------------------------------------------
+@staff_bp.route("/activity")
+@staff_required
+def activity():
+    entries = (
+        ActivityLog.query.filter_by(user_id=current_user.id)
+        .order_by(ActivityLog.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    return render_template("staff/activity.html", entries=entries)
 
 
 # ---------------------------------------------------------------------------

@@ -39,6 +39,21 @@
   </div>
 </div>
 
+<div class="grid grid-3 mb-3">
+  <a class="stat" href="{{ url_for('owner.reservations') }}">
+    <span class="stat-icon">{{ icon('user-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.forwarded_pending }}</div><div class="stat-label">Reviewed by staff, awaiting your decision</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('owner.staff') }}">
+    <span class="stat-icon">{{ icon('user-cog') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.staff }}</div><div class="stat-label">Staff accounts</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('owner.messages') }}">
+    <span class="stat-icon">{{ icon('mail') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.unread_messages }}</div><div class="stat-label">Unread messages</div></div>
+  </a>
+</div>
+
 {% if not stats.listings %}
 <div class="notice mb-3 row-center wrap">
   {{ icon('info') }}

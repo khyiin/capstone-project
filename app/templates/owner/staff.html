@@ -57,7 +57,11 @@
       {% endif %}
     </div>
     <div class="card-footer row-between wrap">
-      <a class="btn btn-outline btn-sm" href="{{ url_for('owner.staff_edit', staff_id=row.staff.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit</a>
+      <div class="row-center" style="gap:.5rem">
+        <a class="btn btn-outline btn-sm" href="{{ url_for('owner.staff_edit', staff_id=row.staff.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit</a>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('owner.staff_activity', staff_id=row.staff.id) }}">{{ icon('history', 'icon icon-sm') }} Activity</a>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('owner.messages') }}">{{ icon('mail', 'icon icon-sm') }} Message</a>
+      </div>
       <form method="post" action="{{ url_for('owner.staff_delete', staff_id=row.staff.id) }}" data-confirm="Remove the staff account for {{ row.staff.full_name }}?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash-2', 'icon icon-sm') }} Remove</button>
