@@ -1,0 +1,53 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}My viewings - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}My viewings{% endblock %}
+{% block page_title %}My property viewings{% endblock %}
+{% block page_sub %}<p class="sub">Track your visit requests. A viewing does not reserve the room &mdash; you can still send a reservation after you visit.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Find a place</a>
+{% endblock %}
+
+{% block content %}
+<div class="tabs mb-3">
+  <a class="tab {{ 'active' if not status }}" href="{{ url_for('seeker.viewings') }}">All ({{ counts.values() | sum }})</a>
+  {% for value in C.VIEWING_STATUSES %}
+  <a class="tab {{ 'active' if status == value }}" href="{{ url_for('seeker.viewings', status=value) }}">{{ C.VIEWING_STATUS_LABELS[value] }} ({{ counts[value] }})</a>
+  {% endfor %}
+</div>
+
+{% if viewings %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Reference</th><th>Property</th><th>Room</th><th>Schedule</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for v in viewings %}
+        <tr>
+          <td class="mono">{{ v.reference_code }}</td>
+          <td>
+            <a class="strong" href="{{ url_for('seeker.property_detail', property_id=v.property_id, room_id=v.room.id if v.room else none) }}">{{ v.listing.name }}</a>
+            <div class="muted" style="font-size:.78rem">{{ v.listing.location_label }}</div>
+          </td>
+          <td>{{ v.room.display_name if v.room else 'Any room' }}</td>
+          <td>
+            {{ v.schedule_label }}
+            {% if v.has_alternative %}<div class="muted" style="font-size:.78rem">Suggested: {{ v.alternative_label }}</div>{% endif %}
+          </td>
+          <td>{{ badge(v.status_label, v.status_tone) }}</td>
+          <td class="text-right">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('seeker.viewing_detail', viewing_id=v.id) }}">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No viewing requests', 'When you request to visit a place, it will appear here with its status.', 'calendar-check') }}
+<div class="row mt-2"><a class="btn" href="{{ url_for('seeker.search') }}">{{ icon('search', 'icon icon-sm') }} Browse listings</a></div>
+{% endif %}
+{% endblock %}

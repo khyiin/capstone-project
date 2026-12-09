@@ -1,0 +1,109 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Move-ins &amp; move-outs - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Move-in &amp; move-out confirmation{% endblock %}
+{% block page_title %}Move-in &amp; move-out confirmation{% endblock %}
+{% block page_sub %}<p class="sub">Confirm when a tenant physically arrives or leaves. A reserved slot only becomes an actual occupant after move-in is confirmed.</p>{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <div class="card-header">
+    <h3>{{ icon('log-in', 'icon') }} Approved reservations awaiting move-in</h3>
+    <span class="badge badge-outline">{{ awaiting | length }}</span>
+  </div>
+  {% if awaiting %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Tenant</th><th>Listing</th><th>Room</th><th>Expected move-in</th><th>Slots</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for occ in awaiting %}
+        <tr>
+          <td class="strong">{{ occ.tenant.short_name }}</td>
+          <td>{{ occ.room.listing.name }}</td>
+          <td>{{ occ.room.display_name }}</td>
+          <td>{{ occ.agreement.start_date | human_date if occ.agreement and occ.agreement.start_date else (occ.move_in_date | human_date) }}</td>
+          <td>{{ occ.slots }}</td>
+          <td class="text-right">
+            <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}" data-confirm="Confirm that {{ occ.tenant.short_name }} has moved into {{ occ.room.display_name }}?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="check_in">
+              <button class="btn btn-sm" type="submit">{{ icon('check', 'icon icon-sm') }} Confirm move-in</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('Nothing awaiting move-in', 'Approved reservations waiting for the tenant to arrive will appear here.', 'log-in') }}
+  {% endif %}
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <h3>{{ icon('alarm-clock', 'icon') }} Tenants nearing checkout</h3>
+    <span class="badge badge-outline">{{ awaiting_checkout | length }}</span>
+  </div>
+  {% if awaiting_checkout %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Tenant</th><th>Listing</th><th>Room</th><th>Expected move-out</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for occ in awaiting_checkout %}
+        <tr>
+          <td class="strong">{{ occ.tenant.short_name }}</td>
+          <td>{{ occ.room.listing.name }}</td>
+          <td>{{ occ.room.display_name }}</td>
+          <td>{{ occ.agreement.end_date | human_date }}</td>
+          <td>{{ badge('Active', 'success') }}</td>
+          <td class="text-right">
+            <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}" data-confirm="Confirm that {{ occ.tenant.short_name }} has moved out of {{ occ.room.display_name }}?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="check_out">
+              <button class="btn btn-outline btn-sm" type="submit">{{ icon('log-out', 'icon icon-sm') }} Confirm move-out</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('No checkout due', 'Active tenants whose stay is ending soon will appear here.', 'log-out') }}
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3>{{ icon('users', 'icon') }} Active occupants</h3>
+    <span class="badge badge-outline">{{ active | length }}</span>
+  </div>
+  {% if active %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Tenant</th><th>Listing</th><th>Room</th><th>Actual move-in</th><th>Expected move-out</th></tr>
+      </thead>
+      <tbody>
+        {% for occ in active %}
+        <tr>
+          <td class="strong">{{ occ.tenant.short_name }}</td>
+          <td>{{ occ.room.listing.name }}</td>
+          <td>{{ occ.room.display_name }}</td>
+          <td>{{ (occ.agreement.actual_move_in_date if occ.agreement and occ.agreement.actual_move_in_date else occ.move_in_date) | human_date }}</td>
+          <td>{{ occ.agreement.end_date | human_date if occ.agreement and occ.agreement.end_date else '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('No active occupants', 'Confirmed tenants currently living in your listings will appear here.', 'users') }}
+  {% endif %}
+</div>
+{% endblock %}

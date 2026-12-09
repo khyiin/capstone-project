@@ -617,6 +617,10 @@ html { scroll-behavior: smooth; }
 .cal-event-overdue { background: var(--danger-bg); color: var(--danger); }
 .cal-event-paid { background: var(--success-bg); color: var(--success); }
 .cal-event-movein { background: var(--warning-bg); color: var(--warning); }
+.cal-event-pending { background: var(--info-bg); color: var(--info); }
+.cal-event-approved { background: var(--success-bg); color: var(--success); }
+.cal-event-completed { background: var(--surface-alt); color: var(--muted); }
+.cal-event-cancelled { background: var(--danger-bg); color: var(--danger); }
 
 .map-canvas { width: 100%; height: 340px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--blue-50); }
 .map-fallback { display: grid; place-items: center; height: 100%; text-align: center; color: var(--muted); padding: 1rem; }

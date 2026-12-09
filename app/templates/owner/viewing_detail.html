@@ -1,0 +1,122 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, detail %}
+{% block title %}Viewing {{ viewing.reference_code }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Viewing request{% endblock %}
+{% block page_title %}Viewing {{ viewing.reference_code }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ viewing.listing.name }}{% if viewing.room %} &middot; {{ viewing.room.display_name }}{% endif %}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.viewings') }}">{{ icon('arrow-left', 'icon icon-sm') }} All viewings</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('calendar-check', 'icon') }} Appointment</h3>
+      {{ badge(viewing.status_label, viewing.status_tone) }}
+    </div>
+    <div class="card-body">
+      <div class="detail-list">
+        {{ detail('Reference', viewing.reference_code) }}
+        {{ detail('Tenant', viewing.tenant.full_name) }}
+        {{ detail('Contact', viewing.tenant.phone or viewing.tenant.email or '-') }}
+        {{ detail('Listing', viewing.listing.name) }}
+        {{ detail('Room', viewing.room.display_name if viewing.room else 'Any room') }}
+        {{ detail('Requested schedule', viewing.preferred_date | human_date ~ ' at ' ~ viewing.preferred_time) }}
+        {% if viewing.scheduled_date %}{{ detail('Confirmed schedule', viewing.schedule_label) }}{% endif %}
+        {% if viewing.has_alternative %}{{ detail('Suggested alternative', viewing.alternative_label) }}{% endif %}
+        {{ detail('Assigned personnel', viewing.assigned_staff.short_name if viewing.assigned_staff else 'Unassigned') }}
+        {% if viewing.reviewed_by %}{{ detail('Reviewed by', viewing.reviewed_by.short_name) }}{% endif %}
+      </div>
+      {% if viewing.message %}
+      <div class="section-title mt-2">Tenant message</div>
+      <p class="mb-0">{{ viewing.message }}</p>
+      {% endif %}
+      {% if viewing.alternative_note %}
+      <div class="section-title mt-2">Alternative note</div>
+      <p class="mb-0">{{ viewing.alternative_note }}</p>
+      {% endif %}
+      {% if viewing.decision_note %}
+      <div class="section-title mt-2">Decision note</div>
+      <p class="mb-0">{{ viewing.decision_note }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="stack">
+    {% if viewing.is_closed %}
+    <div class="card"><div class="card-body"><div class="notice mb-0">{{ icon('info') }} This appointment is closed and can no longer be changed.</div></div></div>
+    {% else %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('check-circle-2', 'icon') }} Approve requested schedule</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('owner.viewing_decide', viewing_id=viewing.id) }}">
+        {{ form.hidden_tag() }}
+        <input type="hidden" name="action" value="approve">
+        <div class="field">
+          <label class="label" for="staff-approve">Assigned viewing personnel</label>
+          <select class="select" id="staff-approve" name="assigned_staff_id">
+            {% for value, label in form.assigned_staff_id.choices %}
+            <option value="{{ value }}" {{ 'selected' if viewing.assigned_staff_id == value }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="note-approve">Note to the tenant (optional)</label>
+          <textarea class="textarea" id="note-approve" name="note" rows="2"></textarea>
+        </div>
+        <button class="btn btn-block" type="submit" data-confirm="Approve this viewing for {{ viewing.preferred_date | human_date }} at {{ viewing.preferred_time }}?">{{ icon('check', 'icon icon-sm') }} Approve schedule</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('calendar-clock', 'icon') }} Suggest another schedule</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('owner.viewing_decide', viewing_id=viewing.id) }}">
+        {{ form.hidden_tag() }}
+        <input type="hidden" name="action" value="alternative">
+        <div class="field">
+          <label class="label" for="staff-alt">Assigned viewing personnel</label>
+          <select class="select" id="staff-alt" name="assigned_staff_id">
+            {% for value, label in form.assigned_staff_id.choices %}
+            <option value="{{ value }}" {{ 'selected' if viewing.assigned_staff_id == value }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="alt-date">Alternative date</label>
+          <input class="input" type="date" id="alt-date" name="alternative_date" value="{{ viewing.alternative_date.isoformat() if viewing.alternative_date else '' }}" min="{{ today.isoformat() }}">
+        </div>
+        <div class="field">
+          <label class="label" for="alt-time">Alternative time</label>
+          <select class="select" id="alt-time" name="alternative_time">
+            <option value="">Select time</option>
+            {% for value, label in form.alternative_time.choices if value %}
+            <option value="{{ value }}" {{ 'selected' if viewing.alternative_time == value }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="note-alt">Note to the tenant (optional)</label>
+          <textarea class="textarea" id="note-alt" name="note" rows="2"></textarea>
+        </div>
+        <button class="btn btn-outline btn-block" type="submit">{{ icon('send', 'icon icon-sm') }} Send alternative schedule</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('settings-2', 'icon') }} Close appointment</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('owner.viewing_decide', viewing_id=viewing.id) }}">
+        {{ form.hidden_tag() }}
+        <div class="field">
+          <label class="label" for="note-close">Note (optional)</label>
+          <textarea class="textarea" id="note-close" name="note" rows="2"></textarea>
+        </div>
+        <div class="row" style="gap:.5rem">
+          <button class="btn btn-outline" type="submit" name="action" value="complete" {{ 'disabled' if not viewing.is_approved }}>{{ icon('check-check', 'icon icon-sm') }} Mark completed</button>
+          <button class="btn btn-danger" type="submit" name="action" value="cancel" data-confirm="Cancel this viewing appointment?">{{ icon('x', 'icon icon-sm') }} Cancel appointment</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

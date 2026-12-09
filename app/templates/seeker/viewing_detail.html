@@ -1,0 +1,83 @@
+{% extends layout %}
+{% from "partials/macros.html" import icon, badge, detail %}
+{% block title %}Viewing {{ viewing.reference_code }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Viewing request{% endblock %}
+{% block page_title %}Viewing {{ viewing.reference_code }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ viewing.listing.name }}{% if viewing.room %} &middot; {{ viewing.room.display_name }}{% endif %}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.viewings') }}">{{ icon('arrow-left', 'icon icon-sm') }} All viewings</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('calendar-check', 'icon') }} Appointment</h3>
+      {{ badge(viewing.status_label, viewing.status_tone) }}
+    </div>
+    <div class="card-body">
+      <div class="detail-list">
+        {{ detail('Reference', viewing.reference_code) }}
+        {{ detail('Property', viewing.listing.name) }}
+        {{ detail('Room', viewing.room.display_name if viewing.room else 'Any room') }}
+        {{ detail('Requested schedule', viewing.preferred_date | human_date ~ ' at ' ~ viewing.preferred_time) }}
+        {% if viewing.scheduled_date %}{{ detail('Confirmed schedule', viewing.schedule_label) }}{% endif %}
+        {% if viewing.assigned_staff %}{{ detail('Viewing personnel', viewing.assigned_staff.short_name) }}{% endif %}
+      </div>
+      {% if viewing.message %}
+      <div class="section-title mt-2">Your message</div>
+      <p class="mb-0">{{ viewing.message }}</p>
+      {% endif %}
+      {% if viewing.is_approved %}
+      <div class="notice mt-2 mb-0">{{ icon('info') }} Bring a valid ID. If you cannot make it, cancel early so the schedule frees up.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="stack">
+    {% if viewing.has_alternative %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('calendar-clock', 'icon') }} New schedule suggested</h3></div>
+      <div class="card-body">
+        <p>The property team suggested <span class="strong">{{ viewing.alternative_label }}</span> instead.</p>
+        {% if viewing.alternative_note %}<p class="muted">{{ viewing.alternative_note }}</p>{% endif %}
+        <form method="post" action="{{ url_for('seeker.viewing_respond', viewing_id=viewing.id) }}">
+          {{ response_form.hidden_tag() }}
+          <div class="field">
+            <label class="label" for="resp-note">Message (optional)</label>
+            <textarea class="textarea" id="resp-note" name="note" rows="2"></textarea>
+          </div>
+          <div class="row" style="gap:.5rem">
+            <button class="btn" type="submit" name="action" value="accept">{{ icon('check', 'icon icon-sm') }} Accept new schedule</button>
+            <button class="btn btn-outline" type="submit" name="action" value="decline">{{ icon('x', 'icon icon-sm') }} Decline</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if not viewing.is_closed %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('x-circle', 'icon') }} Cancel appointment</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('seeker.viewing_cancel', viewing_id=viewing.id) }}" data-confirm="Cancel this viewing appointment?">
+        {{ cancellation_form.hidden_tag() }}
+        <div class="field">
+          <label class="label" for="cancel-reason">Reason (optional)</label>
+          <textarea class="textarea" id="cancel-reason" name="reason" rows="2"></textarea>
+        </div>
+        <button class="btn btn-outline btn-block" type="submit">{{ icon('x', 'icon icon-sm') }} Cancel viewing</button>
+      </form>
+    </div>
+    {% else %}
+    <div class="card"><div class="card-body"><div class="notice mb-0">{{ icon('info') }} This viewing appointment is closed.</div></div></div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-body">
+        <a class="btn btn-outline btn-block" href="{{ url_for('seeker.property_detail', property_id=viewing.property_id, room_id=viewing.room.id if viewing.room else none) }}">{{ icon('building-2', 'icon icon-sm') }} View the property</a>
+        <a class="btn btn-block mt-1" href="{{ url_for('seeker.property_detail', property_id=viewing.property_id, room_id=viewing.room.id if viewing.room else none) }}">{{ icon('bookmark-plus', 'icon icon-sm') }} Reserve this place</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

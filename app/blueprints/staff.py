@@ -16,6 +16,7 @@ Authority boundaries enforced here:
 """
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import date, datetime
 
@@ -35,6 +36,7 @@ from ..extensions import db
 from ..forms import (
     PasswordChangeForm,
     ProfileForm,
+    ViewingDecisionForm,
 )
 from ..models import (
     ActivityLog,
@@ -50,10 +52,12 @@ from ..models import (
     RoomOccupant,
     Task,
     User,
+    ViewingAppointment,
 )
 from ..security import staff_required
-from ..services.audit import notify, record_activity
+from ..services.audit import notify, notify_many, record_activity
 from ..services.pagination import paginate
+from ..services.viewings import send_due_viewing_reminders
 
 staff_bp = Blueprint("staff", __name__, url_prefix="/staff")
 
@@ -159,10 +163,12 @@ def dashboard():
     )
     payments = Payment.query.filter(Payment.property_id.in_(prop_ids or [0])).all()
     rooms = Room.query.filter(Room.property_id.in_(prop_ids or [0])).all()
-    agreements = RentalAgreement.query.filter(
-        RentalAgreement.property_id.in_(prop_ids or [0]),
-        RentalAgreement.status == C.AGREEMENT_ACTIVE,
-    ).all()
+    agreements = RentalAgreement.query.filter(RentalAgreement.property_id.in_(prop_ids or [0])).all()
+    viewings = (
+        ViewingAppointment.query.filter(ViewingAppointment.property_id.in_(prop_ids or [0]))
+        .order_by(ViewingAppointment.preferred_date.asc(), ViewingAppointment.preferred_time.asc())
+        .all()
+    )
     tasks = (
         Task.query.filter(Task.assigned_to_id == current_user.id, Task.status.in_([C.TASK_OPEN, C.TASK_IN_PROGRESS]))
         .order_by(Task.due_date.is_(None), Task.due_date)
@@ -178,18 +184,31 @@ def dashboard():
     unread_messages = Message.query.filter_by(recipient_id=current_user.id, is_read=False).count()
 
     today = date.today()
+    upcoming_agreements = [a for a in agreements if a.status == C.AGREEMENT_UPCOMING]
+    active_agreements = [a for a in agreements if a.status == C.AGREEMENT_ACTIVE]
+    upcoming_viewings = [v for v in viewings if v.is_approved and v.effective_date and v.effective_date >= today]
     stats = {
         "assigned_properties": len(prop_ids),
         "pending_reservations": sum(1 for r in reservations if r.status == C.RESERVATION_PENDING),
         "forwarded_reservations": forwarded,
         "approved_reservations": sum(1 for r in reservations if r.status == C.RESERVATION_APPROVED),
+        "awaiting_movein": len(upcoming_agreements),
+        "awaiting_checkout": sum(
+            1 for a in active_agreements
+            if a.reservation and a.reservation.move_in_date and a.reservation.stay_duration_months and a.end_date
+            and (a.end_date - today).days <= 14
+        ),
         "upcoming_checkins": sum(
             1 for r in reservations
             if r.status == C.RESERVATION_APPROVED and r.move_in_date and r.move_in_date >= today
         ),
         "open_slots": sum(r.open_slots for r in rooms),
         "total_slots": sum(int(r.capacity or 0) for r in rooms),
-        "active_tenants": len({a.tenant_id for a in agreements}),
+        "actual_occupants": sum(r.occupied_slots for r in rooms),
+        "reserved_slots": sum(r.reserved_slots for r in rooms),
+        "active_tenants": len({a.tenant_id for a in active_agreements}),
+        "pending_viewings": sum(1 for v in viewings if v.status == C.VIEWING_PENDING),
+        "upcoming_viewings": len(upcoming_viewings),
         "outstanding": sum(p.balance for p in payments if not p.is_settled),
         "unread_messages": unread_messages,
         "open_tasks": len(tasks),
@@ -201,6 +220,7 @@ def dashboard():
         payments=payments[:5],
         rooms=rooms[:6],
         tasks=tasks[:5],
+        viewings=viewings[:5],
         perm=_perm(),
     )
 
@@ -416,10 +436,11 @@ def room_update(room_id):
         return _back_to("staff.rooms")
 
     if capacity is not None:
-        if capacity < room.occupied_slots:
+        committed = room.occupied_slots + room.reserved_slots
+        if capacity < committed:
             flash(
-                f"Capacity cannot be below the {room.occupied_slots} approved occupant(s) already in "
-                f"Room {room.room_number}.",
+                f"Capacity cannot be below the {committed} committed slot(s) "
+                f"(occupants + reserved) already held in Room {room.room_number}.",
                 "error",
             )
             return _back_to("staff.rooms")
@@ -439,46 +460,63 @@ def room_update(room_id):
 @staff_bp.route("/occupants/<int:occupant_id>/action", methods=["POST"])
 @staff_required
 def occupant_action(occupant_id):
-    """Record a physical check-in or check-out for an occupant."""
+    """Confirm an actual move-in or move-out for an occupant.
+
+    A reserved slot only becomes a real occupant once staff confirm the tenant
+    physically arrived (``check_in``); only an active occupant may then check
+    out. This keeps reservation approval separate from actual occupancy.
+    """
     if not (_can("can_manage_rooms") or _can("can_manage_tenants")):
         abort(403)
     occupant = _occupant_or_404(occupant_id)
     action = (request.form.get("action") or "").strip()
     room = occupant.room
     owner_id = room.listing.owner_id
+    tenant_id = occupant.tenant_id
     today = date.today()
 
     if action == "check_in":
-        if occupant.status != "active":
-            flash("This occupant has already moved out.", "warning")
-            return _back_to("staff.rooms")
+        if occupant.status != C.OCCUPANT_RESERVED:
+            flash("This tenant is not awaiting move-in.", "warning")
+            return _back_to("staff.moveins")
+        # Move-in confirmation: the reserved slot becomes a real occupant.
+        occupant.status = C.OCCUPANT_ACTIVE
         occupant.move_in_date = today
-        if occupant.agreement:
-            occupant.agreement.start_date = today
+        agreement = occupant.agreement
+        if agreement is not None and agreement.status == C.AGREEMENT_UPCOMING:
+            agreement.status = C.AGREEMENT_ACTIVE
+            agreement.actual_move_in_date = today
         db.session.flush()
         room.sync_status()
-        notify(owner_id, "Tenant checked in",
-               message=f"{occupant.tenant.short_name} checked in to Room {room.room_number}.",
-               category="tenant", link=url_for("owner.tenant_detail", tenant_id=occupant.tenant_id), commit=False)
-        record_activity("record_check_in", entity_type="room_occupant", entity_id=occupant.id,
-                        description=f"Recorded check-in for {occupant.tenant.short_name} in Room {room.room_number}.", commit=False)
+        notify(owner_id, "Move-in confirmed",
+               message=f"{occupant.tenant.short_name} moved into Room {room.room_number}.",
+               category="tenant", link=url_for("owner.tenant_detail", tenant_id=tenant_id), commit=False)
+        notify(tenant_id, "Move-in confirmed",
+               message=f"Your move-in to {room.listing.name} (Room {room.room_number}) has been confirmed.",
+               category="tenant", link=url_for("seeker.rental_home"), commit=False)
+        record_activity("confirm_move_in", entity_type="room_occupant", entity_id=occupant.id,
+                        description=f"Confirmed move-in for {occupant.tenant.short_name} in Room {room.room_number}.", commit=False)
         db.session.commit()
-        flash(f"Check-in recorded for {occupant.tenant.short_name}.", "success")
-        return _back_to("staff.rooms")
+        flash(f"Move-in confirmed for {occupant.tenant.short_name}. Room {room.room_number} now has "
+              f"{room.open_slots} open slot(s).", "success")
+        return _back_to("staff.moveins")
 
     if action == "check_out":
-        if occupant.status != "active":
-            flash("This occupant is already marked as moved out.", "warning")
+        if occupant.status != C.OCCUPANT_ACTIVE:
+            flash("This tenant is not currently an active occupant.", "warning")
             return _back_to("staff.rooms")
         _perform_check_out(occupant, today)
         room.sync_status()
-        notify(owner_id, "Tenant checked out",
+        notify(owner_id, "Move-out confirmed",
                message=f"{occupant.tenant.short_name} checked out of Room {room.room_number}.",
-               category="tenant", link=url_for("owner.tenant_detail", tenant_id=occupant.tenant_id), commit=False)
-        record_activity("record_check_out", entity_type="room_occupant", entity_id=occupant.id,
-                        description=f"Recorded check-out for {occupant.tenant.short_name} from Room {room.room_number}.", commit=False)
+               category="tenant", link=url_for("owner.tenant_detail", tenant_id=tenant_id), commit=False)
+        notify(tenant_id, "Move-out confirmed",
+               message=f"Your stay at {room.listing.name} (Room {room.room_number}) has been completed.",
+               category="tenant", link=url_for("seeker.rental_home"), commit=False)
+        record_activity("confirm_move_out", entity_type="room_occupant", entity_id=occupant.id,
+                        description=f"Confirmed move-out for {occupant.tenant.short_name} from Room {room.room_number}.", commit=False)
         db.session.commit()
-        flash(f"Check-out recorded. Room {room.room_number} now has {room.open_slots} open slot(s).", "success")
+        flash(f"Move-out confirmed. Room {room.room_number} now has {room.open_slots} open slot(s).", "success")
         return _back_to("staff.rooms")
 
     flash("Unknown action.", "error")
@@ -486,16 +524,304 @@ def occupant_action(occupant_id):
 
 
 def _perform_check_out(occupant: RoomOccupant, when: date) -> None:
-    """End an occupant's stay and close their agreement (frees the slot)."""
-    occupant.status = "moved_out"
+    """End an occupant's stay and close their agreement (frees the slot).
+
+    Expected dates stay on the agreement; the real move-out is recorded
+    separately in ``actual_move_out_date``.
+    """
+    occupant.status = C.OCCUPANT_MOVED_OUT
     occupant.move_out_date = when
-    if occupant.agreement:
-        occupant.agreement.status = C.AGREEMENT_ENDED
-        occupant.agreement.end_date = when
-        for other in occupant.agreement.occupants:
-            if other.status == "active" and other.id != occupant.id:
-                other.status = "moved_out"
+    agreement = occupant.agreement
+    if agreement:
+        agreement.status = C.AGREEMENT_COMPLETED
+        agreement.actual_move_out_date = when
+        for other in agreement.occupants:
+            if other.status == C.OCCUPANT_ACTIVE and other.id != occupant.id:
+                other.status = C.OCCUPANT_MOVED_OUT
                 other.move_out_date = when
+
+
+# ---------------------------------------------------------------------------
+# Move-in / move-out confirmation
+# ---------------------------------------------------------------------------
+@staff_bp.route("/move-ins")
+@staff_required
+def moveins():
+    """Approved reservations awaiting move-in plus tenants nearing checkout."""
+    if not (_can("can_manage_rooms") or _can("can_manage_tenants")):
+        abort(403)
+    prop_ids = _property_ids()
+    occupants = (
+        RoomOccupant.query.join(Room)
+        .filter(Room.property_id.in_(prop_ids or [0]))
+        .order_by(RoomOccupant.created_at.desc())
+        .all()
+    )
+    awaiting = [o for o in occupants if o.status == C.OCCUPANT_RESERVED]
+    active = [o for o in occupants if o.status == C.OCCUPANT_ACTIVE]
+    today = date.today()
+    awaiting_checkout = [
+        o for o in active
+        if o.agreement and o.agreement.end_date and (o.agreement.end_date - today).days <= 14
+        and o.agreement.status == C.AGREEMENT_ACTIVE
+    ]
+    return render_template(
+        "staff/moveins.html",
+        awaiting=awaiting,
+        active=active,
+        awaiting_checkout=awaiting_checkout,
+        today=today,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Property viewing appointments
+# ---------------------------------------------------------------------------
+def _owner_staff_members() -> list[User]:
+    owner = current_user.owner
+    if owner is None:
+        return []
+    return (
+        User.query.filter_by(owner_id=owner.id, role=C.ROLE_STAFF)
+        .order_by(User.first_name)
+        .all()
+    )
+
+
+def _viewing_or_404(viewing_id: int) -> ViewingAppointment:
+    viewing = db.session.get(ViewingAppointment, viewing_id)
+    if viewing is None or viewing.property_id not in _property_ids():
+        abort(404)
+    return viewing
+
+
+def _notify_viewing_tenant(viewing: ViewingAppointment, title: str, message: str) -> None:
+    notify(viewing.tenant_id, title, message=message, category="viewing",
+           link=url_for("seeker.viewing_detail", viewing_id=viewing.id), commit=False)
+
+
+def _notify_viewing_owner(viewing: ViewingAppointment, title: str, message: str) -> None:
+    notify(viewing.owner_id, title, message=message, category="viewing",
+           link=url_for("owner.viewing_detail", viewing_id=viewing.id), commit=False)
+
+
+@staff_bp.route("/viewings")
+@staff_required
+def viewings():
+    if not _can("can_view_reservations"):
+        abort(403)
+    send_due_viewing_reminders()
+    prop_ids = _property_ids()
+    status = (request.args.get("status") or "").strip()
+    property_id = _to_int(request.args.get("property_id")) or 0
+
+    query = ViewingAppointment.query.filter(ViewingAppointment.property_id.in_(prop_ids or [0]))
+    if status in C.VIEWING_STATUSES:
+        query = query.filter(ViewingAppointment.status == status)
+    if property_id and property_id in prop_ids:
+        query = query.filter(ViewingAppointment.property_id == property_id)
+    items = query.order_by(ViewingAppointment.preferred_date.asc(), ViewingAppointment.preferred_time.asc()).all()
+
+    counts = {
+        s: ViewingAppointment.query.filter(
+            ViewingAppointment.property_id.in_(prop_ids or [0]), ViewingAppointment.status == s
+        ).count()
+        for s in C.VIEWING_STATUSES
+    }
+    return render_template(
+        "staff/viewings.html",
+        viewings=items,
+        status=status,
+        property_id=property_id,
+        properties=_properties(),
+        counts=counts,
+        viewing_status_labels=C.VIEWING_STATUS_LABELS,
+    )
+
+
+@staff_bp.route("/viewings/<int:viewing_id>")
+@staff_required
+def viewing_detail(viewing_id):
+    if not _can("can_view_reservations"):
+        abort(403)
+    viewing = _viewing_or_404(viewing_id)
+    form = ViewingDecisionForm()
+    form.assigned_staff_id.choices = [(0, "Unassigned")] + [(s.id, s.short_name) for s in _owner_staff_members()]
+    form.assigned_staff_id.data = viewing.assigned_staff_id or 0
+    return render_template("staff/viewing_detail.html", viewing=viewing, form=form)
+
+
+@staff_bp.route("/viewings/<int:viewing_id>/decide", methods=["POST"])
+@staff_required
+def viewing_decide(viewing_id):
+    if not _can("can_view_reservations"):
+        abort(403)
+    viewing = _viewing_or_404(viewing_id)
+    form = ViewingDecisionForm()
+    form.assigned_staff_id.choices = [(0, "Unassigned")] + [(s.id, s.short_name) for s in _owner_staff_members()]
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+    action = form.action.data
+    note = (form.note.data or "").strip() or None
+    personnel_id = form.assigned_staff_id.data or None
+    if personnel_id is not None and personnel_id not in [s.id for s in _owner_staff_members()]:
+        personnel_id = None
+    if personnel_id is not None:
+        viewing.assigned_staff_id = personnel_id
+
+    if viewing.status in (C.VIEWING_COMPLETED, C.VIEWING_CANCELLED):
+        flash("This viewing appointment is already closed.", "warning")
+        return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+    if action == "approve":
+        clash = ViewingAppointment.conflicts(
+            property_id=viewing.property_id,
+            on_date=viewing.preferred_date,
+            at_time=viewing.preferred_time,
+            exclude_id=viewing.id,
+            personnel_id=viewing.assigned_staff_id,
+        )
+        if clash is not None:
+            flash("That slot clashes with another viewing appointment for this property or personnel. "
+                  "Suggest an alternative instead.", "error")
+            return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+        viewing.status = C.VIEWING_APPROVED
+        viewing.scheduled_date = viewing.preferred_date
+        viewing.scheduled_time = viewing.preferred_time
+        viewing.alternative_date = None
+        viewing.alternative_time = None
+        viewing.alternative_note = None
+        viewing.reviewed_by_id = current_user.id
+        viewing.reviewed_at = datetime.utcnow()
+        viewing.decision_note = note
+        _notify_viewing_tenant(viewing, "Viewing approved",
+                               f"Your viewing of {viewing.listing.name} is confirmed for {viewing.schedule_label}.")
+        _notify_viewing_owner(viewing, "Viewing approved",
+                              f"{viewing.tenant.short_name}'s viewing of {viewing.listing.name} is confirmed for {viewing.schedule_label}.")
+        record_activity("approve_viewing", entity_type="viewing", entity_id=viewing.id,
+                        description=f"Approved viewing {viewing.reference_code}.", commit=False)
+        db.session.commit()
+        flash("Viewing approved and the tenant notified.", "success")
+        return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+    if action == "alternative":
+        alt_date = form.alternative_date.data
+        alt_time = (form.alternative_time.data or "").strip()
+        if not alt_date or not alt_time:
+            flash("Provide an alternative date and time.", "error")
+            return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+        clash = ViewingAppointment.conflicts(
+            property_id=viewing.property_id,
+            on_date=alt_date,
+            at_time=alt_time,
+            exclude_id=viewing.id,
+            personnel_id=viewing.assigned_staff_id,
+        )
+        if clash is not None:
+            flash("That alternative slot also clashes with an existing appointment. Pick another.", "error")
+            return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+        viewing.alternative_date = alt_date
+        viewing.alternative_time = alt_time
+        viewing.alternative_note = note
+        viewing.reviewed_by_id = current_user.id
+        viewing.reviewed_at = datetime.utcnow()
+        _notify_viewing_tenant(viewing, "Alternative viewing schedule suggested",
+                               f"A new schedule for {viewing.listing.name} was suggested: {viewing.alternative_label}. "
+                               "Open your viewings to accept or decline.")
+        record_activity("suggest_viewing_alternative", entity_type="viewing", entity_id=viewing.id,
+                        description=f"Suggested an alternative for viewing {viewing.reference_code}.", commit=False)
+        db.session.commit()
+        flash("Alternative schedule sent to the tenant for confirmation.", "success")
+        return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+    if action == "complete":
+        if viewing.status != C.VIEWING_APPROVED:
+            flash("Only approved appointments can be marked completed.", "warning")
+            return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+        viewing.status = C.VIEWING_COMPLETED
+        viewing.reviewed_by_id = current_user.id
+        viewing.reviewed_at = datetime.utcnow()
+        viewing.decision_note = note
+        _notify_viewing_tenant(viewing, "Viewing completed",
+                               f"Your viewing of {viewing.listing.name} was marked completed. You may now reserve if you wish.")
+        record_activity("complete_viewing", entity_type="viewing", entity_id=viewing.id,
+                        description=f"Marked viewing {viewing.reference_code} completed.", commit=False)
+        db.session.commit()
+        flash("Viewing marked as completed.", "success")
+        return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+    if action == "cancel":
+        viewing.status = C.VIEWING_CANCELLED
+        viewing.reviewed_by_id = current_user.id
+        viewing.reviewed_at = datetime.utcnow()
+        viewing.decision_note = note or "Cancelled by the property team."
+        _notify_viewing_tenant(viewing, "Viewing cancelled",
+                               f"Your viewing of {viewing.listing.name} was cancelled.")
+        record_activity("cancel_viewing", entity_type="viewing", entity_id=viewing.id,
+                        description=f"Cancelled viewing {viewing.reference_code}.", commit=False)
+        db.session.commit()
+        flash("Viewing appointment cancelled.", "info")
+        return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+    flash("Choose a valid viewing decision.", "error")
+    return redirect(url_for("staff.viewing_detail", viewing_id=viewing.id))
+
+
+@staff_bp.route("/viewings/calendar")
+@staff_required
+def viewing_calendar():
+    if not _can("can_view_reservations"):
+        abort(403)
+    prop_ids = _property_ids()
+    today = date.today()
+    year = _to_int(request.args.get("year")) or today.year
+    month = _to_int(request.args.get("month")) or today.month
+    if month < 1:
+        month, year = 12, year - 1
+    elif month > 12:
+        month, year = 1, year + 1
+
+    items = (
+        ViewingAppointment.query.filter(
+            ViewingAppointment.property_id.in_(prop_ids or [0]),
+            ViewingAppointment.status.in_((C.VIEWING_PENDING, C.VIEWING_APPROVED, C.VIEWING_COMPLETED)),
+        ).all()
+    )
+    events: dict[date, list[dict]] = {}
+    for viewing in items:
+        day = viewing.effective_date
+        if not day or day.month != month or day.year != year:
+            continue
+        events.setdefault(day, []).append({
+            "viewing": viewing,
+            "label": f"{viewing.effective_time or ''} {viewing.listing.name}".strip(),
+            "tone": viewing.status,
+        })
+
+    weeks = []
+    for week in calendar.Calendar(firstweekday=6).monthdatescalendar(year, month):
+        weeks.append([{"date": day, "in_month": day.month == month, "is_today": day == today,
+                       "events": events.get(day, [])} for day in week])
+
+    upcoming = sorted(
+        [v for v in items if v.effective_date and v.effective_date >= today],
+        key=lambda v: (v.effective_date, v.effective_time or ""),
+    )[:12]
+
+    return render_template(
+        "staff/viewing_calendar.html",
+        weeks=weeks,
+        weekdays=["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        month_label=f"{calendar.month_name[month]} {year}",
+        prev=(year - 1 if month == 1 else year, 12 if month == 1 else month - 1),
+        next=(year + 1 if month == 12 else year, 1 if month == 12 else month + 1),
+        today=today,
+        upcoming=upcoming,
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -64,6 +64,48 @@
 
     <div class="card">
       <div class="card-header">
+        <h3>{{ icon('calendar-plus', 'icon') }} Tenancy extension requests</h3>
+        {% if pending_extensions %}<span class="badge badge-warning">{{ pending_extensions | length }} pending</span>{% endif %}
+      </div>
+      {% if extensions %}
+      <div class="card-body stack">
+        {% for ext in extensions %}
+        <div class="card" style="border:1px solid var(--border)">
+          <div class="card-body">
+            <div class="row-between">
+              <div>
+                <div class="strong">Extend to {{ ext.requested_end_date | human_date }}</div>
+                <div class="muted" style="font-size:.8rem">
+                  Requested {{ ext.created_at | human_date }}
+                  {% if ext.previous_end_date %} &middot; current end {{ ext.previous_end_date | human_date }}{% endif %}
+                </div>
+              </div>
+              {{ badge(ext.status_label, ext.status_tone) }}
+            </div>
+            {% if ext.note %}<p class="muted mt-1 mb-0" style="font-size:.85rem">{{ ext.note }}</p>{% endif %}
+            {% if ext.is_pending %}
+            <form method="post" action="{{ url_for('owner.extension_decide', extension_id=ext.id) }}" class="mt-2">
+              {{ extension_form.hidden_tag() }}
+              <div class="grid grid-2">
+                {{ render_field(extension_form.action) }}
+                {{ render_field(extension_form.note, placeholder='Note to the tenant (optional)') }}
+              </div>
+              <button class="btn btn-sm" type="submit">{{ icon('check', 'icon icon-sm') }} Submit decision</button>
+            </form>
+            {% elif ext.decision_note %}
+            <p class="muted mt-1 mb-0" style="font-size:.8rem">Decision note: {{ ext.decision_note }}</p>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ empty_state('No extension requests', 'This tenant has not requested to extend their stay.', 'calendar') }}
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <h3>{{ icon('plus-circle', 'icon') }} Generate a billing statement</h3>
       </div>
       {% if agreements %}

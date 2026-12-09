@@ -256,6 +256,22 @@
         </div>
       </div>
 
+      {% if current_user.is_authenticated and current_user.is_seeker %}
+      <div class="card">
+        <div class="card-header"><h3>{{ icon('calendar-plus', 'icon') }} Request a property viewing</h3></div>
+        <div class="card-body">
+          <p class="muted">Prefer to see it in person first? Book a visit. A viewing does not reserve the room or hold a slot.</p>
+          <form method="post" action="{{ url_for('seeker.viewing_request', property_id=prop.id, room_id=room.id if room else none) }}">
+            {{ viewing_form.hidden_tag() }}
+            {{ render_field(viewing_form.preferred_date, min_value=today.isoformat(), help='Pick today or a later date.') }}
+            {{ render_field(viewing_form.preferred_time) }}
+            {{ render_field(viewing_form.message, placeholder='Anything the property team should know?') }}
+            <button class="btn btn-outline btn-block" type="submit">{{ icon('calendar-check', 'icon icon-sm') }} Request viewing</button>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+
       {% if score %}
       <div class="card">
         <div class="card-header"><h3>{{ icon('target', 'icon') }} Suitability score</h3></div>

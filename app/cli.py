@@ -30,6 +30,9 @@ def register_cli(app: Flask) -> None:
     app.cli.add_command(upgrade_room_listing_schema)
     app.cli.add_command(upgrade_favorites_schema)
     app.cli.add_command(upgrade_staff_schema)
+    app.cli.add_command(upgrade_viewing_tenancy_schema)
+    app.cli.add_command(upgrade_tenancy_extension_schema)
+    app.cli.add_command(send_viewing_reminders_cmd)
     app.cli.add_command(mysql_schema)
 
 
@@ -294,6 +297,95 @@ def upgrade_staff_schema() -> None:
         click.echo("Created table(s): " + ", ".join(created) + ".")
     else:
         click.echo("Staff-operation tables already exist; nothing to do.")
+
+
+@click.command("upgrade-viewing-tenancy-schema")
+@with_appcontext
+def upgrade_viewing_tenancy_schema() -> None:
+    """Add the viewing-appointment table and move-in/out columns.
+
+    Creates the new ``viewing_appointments`` table and adds the actual
+    move-in/move-out date columns to ``rental_agreements`` plus the reservation
+    ``expiry_date`` column. Only missing tables/columns are added; existing
+    tables and every existing record are left untouched, so live data is
+    preserved. Safe to run repeatedly.
+    """
+    from sqlalchemy import inspect, text
+
+    from . import models  # noqa: F401
+
+    before = set(inspect(db.engine).get_table_names())
+    db.create_all()
+    after = set(inspect(db.engine).get_table_names())
+    created = sorted(after - before)
+
+    additions = {
+        "rental_agreements": {
+            "actual_move_in_date": "DATE",
+            "actual_move_out_date": "DATE",
+        },
+        "reservations": {
+            "expiry_date": "DATE",
+        },
+    }
+    dialect = db.engine.dialect.identifier_preparer
+    inspector = inspect(db.engine)
+    table_names = set(inspector.get_table_names())
+    added = 0
+    with db.engine.begin() as connection:
+        for table, columns in additions.items():
+            if table not in table_names:
+                continue
+            existing = {column["name"] for column in inspector.get_columns(table)}
+            for name, definition in columns.items():
+                if name in existing:
+                    continue
+                connection.execute(text(
+                    f"ALTER TABLE {dialect.quote(table)} "
+                    f"ADD COLUMN {dialect.quote(name)} {definition}"
+                ))
+                added += 1
+
+    if created:
+        click.echo("Created table(s): " + ", ".join(created) + ".")
+    click.echo(f"Added {added} schema column(s). Existing records were not changed.")
+
+
+@click.command("upgrade-tenancy-extension-schema")
+@with_appcontext
+def upgrade_tenancy_extension_schema() -> None:
+    """Create the ``tenancy_extensions`` table used by extension requests.
+
+    Only the missing table is created; every existing table and record is left
+    untouched, so live data is preserved. Safe to run repeatedly.
+    """
+    from sqlalchemy import inspect
+
+    from . import models  # noqa: F401
+
+    before = set(inspect(db.engine).get_table_names())
+    db.create_all()
+    after = set(inspect(db.engine).get_table_names())
+    created = sorted(after - before)
+    if created:
+        click.echo("Created table(s): " + ", ".join(created) + ".")
+    else:
+        click.echo("tenancy_extensions already exists; nothing to do.")
+
+
+@click.command("send-viewing-reminders")
+@click.option("--days", default=1, show_default=True, help="Remind viewings happening within this many days.")
+@with_appcontext
+def send_viewing_reminders_cmd(days: int) -> None:
+    """Notify tenants, owners and staff about upcoming viewings.
+
+    Safe to run from cron: each appointment is reminded at most once
+    (tracked by ``ViewingAppointment.reminder_sent``).
+    """
+    from .services.viewings import send_due_viewing_reminders
+
+    sent = send_due_viewing_reminders(within_days=days)
+    click.echo(f"Sent reminders for {sent} upcoming viewing appointment(s).")
 
 
 @click.command("mysql-schema")

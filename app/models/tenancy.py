@@ -130,6 +130,10 @@ class Reservation(TimestampMixin, db.Model):
     reviewed_at = db.Column(db.DateTime)
     decision_note = db.Column(db.Text)
     assigned_room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="SET NULL"), index=True)
+    # Agreed deadline for the tenant to physically move in once approved. When
+    # it passes without a confirmed move-in the reservation can be expired and
+    # its reserved capacity released.
+    expiry_date = db.Column(db.Date)
 
     tenant = db.relationship("User", foreign_keys=[tenant_id], backref=db.backref("reservations", lazy="dynamic"))
     listing = db.relationship("Property", backref=db.backref("reservations", lazy="dynamic"))
@@ -149,20 +153,42 @@ class Reservation(TimestampMixin, db.Model):
     def is_open(self) -> bool:
         return self.status == C.RESERVATION_PENDING
 
-    def release_tenancy(self) -> None:
+    @property
+    def is_approved(self) -> bool:
+        return self.status == C.RESERVATION_APPROVED
+
+    @property
+    def tenancies(self) -> list["RentalAgreement"]:
+        """Every tenancy record created from this reservation."""
+        return list(RentalAgreement.query.filter_by(reservation_id=self.id).all())
+
+    @property
+    def current_tenancy(self) -> "RentalAgreement | None":
+        """The tenancy still in force (upcoming or active), if any."""
+        for agreement in self.tenancies:
+            if agreement.status in (C.AGREEMENT_UPCOMING, C.AGREEMENT_ACTIVE):
+                return agreement
+        return None
+
+    def release_tenancy(self, *, reason: str | None = None) -> None:
         """End the tenancy this reservation created and free the room's slots.
 
-        Called when an approved reservation is cancelled (or terminated) so the
+        Called when an approved reservation is cancelled or expired so the
         room's remaining availability is recalculated immediately and correctly.
+        Both upcoming tenancies (which only *reserved* a slot) and active
+        tenancies (whose tenant physically moved in) are released.
         """
         touched: list["Room"] = []
         agreements = RentalAgreement.query.filter_by(reservation_id=self.id).all()
         for agreement in agreements:
-            if agreement.status == C.AGREEMENT_ACTIVE:
-                agreement.status = C.AGREEMENT_ENDED
+            if agreement.status in (C.AGREEMENT_UPCOMING, C.AGREEMENT_ACTIVE):
+                agreement.status = C.AGREEMENT_COMPLETED
+                if agreement.end_date is None:
+                    agreement.end_date = date.today()
+                agreement.actual_move_out_date = agreement.actual_move_out_date or date.today()
             for occupant in agreement.occupants:
-                if occupant.status == "active":
-                    occupant.status = "moved_out"
+                if occupant.status in (C.OCCUPANT_RESERVED, C.OCCUPANT_ACTIVE):
+                    occupant.status = C.OCCUPANT_MOVED_OUT
                     occupant.move_out_date = date.today()
             if agreement.room is not None:
                 touched.append(agreement.room)
@@ -188,8 +214,12 @@ class RentalAgreement(TimestampMixin, db.Model):
     monthly_rent = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     security_deposit = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     advance_payment = db.Column(db.Numeric(10, 2), nullable=False, default=0)
+    # Expected dates agreed at approval time.
     start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.Date)
+    # Actual, physically-confirmed dates recorded by staff at check-in/out.
+    actual_move_in_date = db.Column(db.Date)
+    actual_move_out_date = db.Column(db.Date)
     terms = db.Column(db.Text)
     status = db.Column(db.Enum(*C.AGREEMENT_STATUSES, name="agreement_status"), nullable=False, default=C.AGREEMENT_ACTIVE, index=True)
     signed_at = db.Column(db.DateTime)
@@ -204,9 +234,43 @@ class RentalAgreement(TimestampMixin, db.Model):
     def status_label(self) -> str:
         return C.AGREEMENT_STATUS_LABELS.get(self.status, self.status)
 
+    @property
+    def status_tone(self) -> str:
+        return C.AGREEMENT_STATUS_TONES.get(self.status, "muted")
+
+    @property
+    def is_upcoming(self) -> bool:
+        """Approved, capacity reserved, tenant not yet moved in."""
+        return self.status == C.AGREEMENT_UPCOMING
+
+    @property
+    def is_active(self) -> bool:
+        """Tenant has physically moved in and counts as an actual occupant."""
+        return self.status == C.AGREEMENT_ACTIVE
+
+    @property
+    def expected_move_in(self) -> date | None:
+        return self.start_date
+
+    @property
+    def expected_move_out(self) -> date | None:
+        return self.end_date
+
+    @property
+    def slots(self) -> int:
+        """How many room slots this tenancy holds."""
+        if self.reservation and self.reservation.occupants:
+            return max(1, int(self.reservation.occupants))
+        return max(1, len(self.occupants))
+
 
 class RoomOccupant(TimestampMixin, db.Model):
-    """Records who currently occupies a room (one row per active tenant)."""
+    """Records who occupies (or has reserved) a room's slot.
+
+    A row is created with status ``reserved`` when a reservation is approved,
+    and only becomes ``active`` once staff confirm the physical move-in. This
+    keeps reserved capacity separate from actual occupants.
+    """
 
     __tablename__ = "room_occupants"
 
@@ -218,7 +282,8 @@ class RoomOccupant(TimestampMixin, db.Model):
     move_in_date = db.Column(db.Date)
     move_out_date = db.Column(db.Date)
     monthly_rent = db.Column(db.Numeric(10, 2), nullable=False, default=0)
-    status = db.Column(db.String(20), nullable=False, default="active", index=True)  # active | moved_out
+    # reserved | active | moved_out
+    status = db.Column(db.String(20), nullable=False, default=C.OCCUPANT_ACTIVE, index=True)
 
     room = db.relationship("Room", back_populates="occupants")
     tenant = db.relationship("User", backref=db.backref("occupancies", lazy="dynamic"))
@@ -226,7 +291,18 @@ class RoomOccupant(TimestampMixin, db.Model):
 
     @property
     def is_active(self) -> bool:
-        return self.status == "active"
+        return self.status == C.OCCUPANT_ACTIVE
+
+    @property
+    def is_reserved(self) -> bool:
+        return self.status == C.OCCUPANT_RESERVED
+
+    @property
+    def slots(self) -> int:
+        """How many slots this occupancy holds on the room."""
+        if self.agreement and self.agreement.reservation and self.agreement.reservation.occupants:
+            return max(1, int(self.agreement.reservation.occupants))
+        return 1
 
 
 class Favorite(TimestampMixin, db.Model):
@@ -248,3 +324,46 @@ class Favorite(TimestampMixin, db.Model):
     user = db.relationship("User", backref=db.backref("favorites", lazy="dynamic", cascade="all, delete-orphan"))
     listing = db.relationship("Property", backref=db.backref("favorited_by", lazy="dynamic", cascade="all, delete-orphan"))
     room = db.relationship("Room", backref=db.backref("favorite_links", lazy="dynamic", cascade="all, delete-orphan"))
+
+
+class TenancyExtension(TimestampMixin, db.Model):
+    """A tenant's request to extend an active stay beyond the agreed end date.
+
+    The request is its own record so the agreement's ``end_date`` is only moved
+    once the owner approves. A request is Pending until the owner approves or
+    rejects it; approval extends the tenancy's expected end date.
+    """
+
+    __tablename__ = "tenancy_extensions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    agreement_id = db.Column(db.Integer, db.ForeignKey("rental_agreements.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    previous_end_date = db.Column(db.Date)
+    requested_end_date = db.Column(db.Date, nullable=False)
+    note = db.Column(db.Text)
+
+    status = db.Column(db.Enum(*C.EXTENSION_STATUSES, name="extension_status"), nullable=False, default=C.EXTENSION_PENDING, index=True)
+    decided_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at = db.Column(db.DateTime)
+    decision_note = db.Column(db.Text)
+
+    agreement = db.relationship(
+        "RentalAgreement",
+        backref=db.backref("extensions", cascade="all, delete-orphan", order_by="TenancyExtension.created_at"),
+    )
+    tenant = db.relationship("User", foreign_keys=[tenant_id])
+    decided_by = db.relationship("User", foreign_keys=[decided_by_id])
+
+    @property
+    def status_label(self) -> str:
+        return C.EXTENSION_STATUS_LABELS.get(self.status, self.status)
+
+    @property
+    def status_tone(self) -> str:
+        return C.EXTENSION_STATUS_TONES.get(self.status, "muted")
+
+    @property
+    def is_pending(self) -> bool:
+        return self.status == C.EXTENSION_PENDING

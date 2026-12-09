@@ -191,6 +191,68 @@ class CancellationForm(FlaskForm):
     reason = TextAreaField("Reason for cancelling", validators=[Optional(), Length(max=400)])
 
 
+def time_label(value: str) -> str:
+    """Render a "HH:MM" 24-hour slot as a friendly 12-hour label."""
+    try:
+        hour, minute = (int(part) for part in str(value).split(":", 1))
+    except (ValueError, AttributeError):
+        return str(value)
+    suffix = "AM" if hour < 12 else "PM"
+    display = hour % 12 or 12
+    return f"{display}:{minute:02d} {suffix}"
+
+
+VIEWING_TIME_CHOICES = [(slot, time_label(slot)) for slot in C.VIEWING_TIME_SLOTS]
+
+
+class ViewingRequestForm(FlaskForm):
+    """A tenant's request to visit an accommodation before reserving."""
+
+    preferred_date = DateField("Preferred date", validators=[DataRequired(), validate_not_past_date])
+    preferred_time = SelectField("Preferred time", choices=VIEWING_TIME_CHOICES, validators=[DataRequired()])
+    message = TextAreaField("Message to the property (optional)", validators=[Optional(), Length(max=800)])
+
+
+class ViewingDecisionForm(FlaskForm):
+    """Owner/staff decision on a viewing request."""
+
+    action = SelectField("Decision", choices=[
+        ("approve", "Approve the requested schedule"),
+        ("alternative", "Suggest another date and time"),
+        ("complete", "Mark appointment as completed"),
+        ("cancel", "Cancel the appointment"),
+    ], validators=[DataRequired()])
+    assigned_staff_id = SelectField("Assigned viewing personnel", coerce=int, choices=[(0, "Unassigned")],
+                                    validators=[Optional()])
+    alternative_date = DateField("Alternative date", validators=[Optional(), validate_not_past_date])
+    alternative_time = SelectField("Alternative time", choices=[("", "Select time")] + VIEWING_TIME_CHOICES,
+                                   validators=[Optional()])
+    note = TextAreaField("Note to the tenant (optional)", validators=[Optional(), Length(max=600)])
+
+
+class ViewingResponseForm(FlaskForm):
+    """A tenant's accept/decline of a suggested alternative schedule."""
+
+    action = SelectField("Response", choices=[("accept", "Accept the new schedule"), ("decline", "Decline")],
+                         validators=[DataRequired()])
+    note = TextAreaField("Message (optional)", validators=[Optional(), Length(max=400)])
+
+
+class TenancyExtensionForm(FlaskForm):
+    """An active tenant's request to extend their stay beyond the agreed end date."""
+
+    requested_end_date = DateField("New end date", validators=[DataRequired(), validate_not_past_date])
+    note = TextAreaField("Reason (optional)", validators=[Optional(), Length(max=600)])
+
+
+class ExtensionDecisionForm(FlaskForm):
+    """The owner's decision on a tenant's extension request."""
+
+    action = SelectField("Decision", choices=[("approve", "Approve the extension"), ("reject", "Reject")],
+                         validators=[DataRequired()])
+    note = TextAreaField("Note to the tenant (optional)", validators=[Optional(), Length(max=600)])
+
+
 class ReviewForm(FlaskForm):
     rating = HiddenField("Overall rating", default="5")
     cleanliness_rating = HiddenField("Cleanliness", default="5")

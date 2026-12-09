@@ -121,12 +121,12 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="approve">
         {% if room_available %}
-        <div class="notice mb-2">This request is for {{ reservation.room.display_name }} at {{ reservation.listing.name }}. Approval will reserve this listing.</div>
+        <div class="notice mb-2">This request is for {{ reservation.room.display_name }} at {{ reservation.listing.name }}. Approval creates an <strong>upcoming tenancy</strong> and reserves the slot &mdash; it does <strong>not</strong> mark the tenant as an occupant. Staff confirm the actual move-in later.</div>
         <div class="field">
           <label class="label" for="approve-note">Note to the tenant (optional)</label>
           <textarea class="textarea" id="approve-note" name="note" rows="3" placeholder="e.g. Please visit the office to sign the agreement."></textarea>
         </div>
-        <button class="btn btn-block" type="submit">{{ icon('check', 'icon icon-sm') }} Approve &amp; create tenancy</button>
+        <button class="btn btn-block" type="submit">{{ icon('check', 'icon icon-sm') }} Approve &amp; reserve slot</button>
         {% else %}
         <div class="notice notice-warn mb-0">{{ icon('alert-triangle') }} This room no longer has an open slot, so this request cannot be approved.</div>
         {% endif %}
@@ -146,16 +146,51 @@
       </form>
     </div>
     {% else %}
+    {% if reservation.status == C.RESERVATION_APPROVED %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('log-in', 'icon') }} Move-in &amp; tenancy</h3></div>
+      <div class="card-body">
+        {% set agreement = reservation.current_tenancy %}
+        <div class="detail-list">
+          {{ detail('Tenancy status', agreement.status_label if agreement else 'Upcoming') }}
+          {{ detail('Expected move-in', (agreement.expected_move_in | human_date) if agreement and agreement.expected_move_in else (reservation.move_in_date | human_date)) }}
+          {{ detail('Actual move-in', (agreement.actual_move_in_date | human_date) if agreement and agreement.actual_move_in_date else 'Not yet confirmed') }}
+          {{ detail('Move-in deadline', (reservation.expiry_date | human_date) if reservation.expiry_date else 'Not set') }}
+        </div>
+        {% if agreement and agreement.status == C.AGREEMENT_ACTIVE %}
+        <div class="notice mb-0 mt-2">{{ icon('check-circle-2') }} This tenant has moved in. Use move-out to end the tenancy.</div>
+        {% else %}
+        <div class="notice mb-2 mt-2">{{ icon('info') }} The tenant is not yet counted as an occupant. Staff confirm the actual move-in from <a href="{{ url_for('staff.moveins') }}">Move-ins</a>.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if not (agreement and agreement.status == C.AGREEMENT_ACTIVE) %}
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('timer-off', 'icon') }} Expire reservation</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('owner.reservation_expire', reservation_id=reservation.id) }}" data-confirm="Expire this reservation and release the reserved slot?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="notice notice-warn mb-2">{{ icon('alert-triangle') }} Use this when the tenant missed the move-in deadline. The reserved capacity will be released and the tenant notified.</div>
+        <div class="field">
+          <label class="label" for="expire-note">Note (optional)</label>
+          <textarea class="textarea" id="expire-note" name="note" rows="2" placeholder="e.g. Move-in deadline passed without confirmation."></textarea>
+        </div>
+        <button class="btn btn-danger btn-block" type="submit">{{ icon('timer-off', 'icon icon-sm') }} Expire &amp; release slot</button>
+      </form>
+    </div>
+    {% endif %}
+    {% else %}
     <div class="card">
       <div class="card-body">
         <div class="row-between wrap">
           <span class="muted">This reservation has already been decided.</span>
-          <a class="btn btn-outline btn-sm" href="{{ url_for('owner.tenant_detail', tenant_id=reservation.tenant_id) if reservation.status == C.RESERVATION_APPROVED else url_for('owner.reservations') }}">
-            {{ icon('users', 'icon icon-sm') }} {{ 'View tenant' if reservation.status == C.RESERVATION_APPROVED else 'Back to list' }}
+          <a class="btn btn-outline btn-sm" href="{{ url_for('owner.reservations') }}">
+            {{ icon('arrow-left', 'icon icon-sm') }} Back to list
           </a>
         </div>
       </div>
     </div>
+    {% endif %}
     {% endif %}
   </div>
 </div>

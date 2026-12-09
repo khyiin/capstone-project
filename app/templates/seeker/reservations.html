@@ -9,6 +9,53 @@
 {% endblock %}
 
 {% block content %}
+{% if agreement or viewings %}
+<div class="grid grid-2 mb-3">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('house', 'icon') }} My tenancy</h3>
+      {% if agreement %}{{ badge(agreement.status_label, agreement.status_tone) }}{% endif %}
+    </div>
+    {% if agreement %}
+    <div class="card-body">
+      <div class="detail-list">
+        <div class="detail-item"><div class="detail-label">Property</div><div class="detail-value">{{ agreement.listing.name }}{% if agreement.room %} &middot; {{ agreement.room.display_name }}{% endif %}</div></div>
+        <div class="detail-item"><div class="detail-label">Expected move-in</div><div class="detail-value">{{ agreement.expected_move_in | human_date }}</div></div>
+        <div class="detail-item"><div class="detail-label">Actual move-in</div><div class="detail-value">{{ agreement.actual_move_in_date | human_date if agreement.actual_move_in_date else 'Awaiting confirmation' }}</div></div>
+        <div class="detail-item"><div class="detail-label">Expected move-out</div><div class="detail-value">{{ agreement.expected_move_out | human_date if agreement.expected_move_out else 'Open-ended' }}</div></div>
+        {% if agreement.actual_move_out_date %}<div class="detail-item"><div class="detail-label">Actual move-out</div><div class="detail-value">{{ agreement.actual_move_out_date | human_date }}</div></div>{% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="card-body"><p class="muted mb-0">No tenancy yet. Your tenancy becomes <strong>Upcoming</strong> once a reservation is approved, and <strong>Active</strong> only after move-in is confirmed.</p></div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('calendar-check', 'icon') }} My viewing requests</h3>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.viewings') }}">View all</a>
+    </div>
+    {% if viewings %}
+    <ul class="list-rows" style="padding:0 1.15rem">
+      {% for v in viewings %}
+      <li>
+        <span class="stat-icon">{{ icon('calendar-clock') }}</span>
+        <div class="grow">
+          <a class="strong" href="{{ url_for('seeker.viewing_detail', viewing_id=v.id) }}">{{ v.listing.name }}</a>
+          <div class="muted" style="font-size:.8rem">{{ v.schedule_label }}{% if v.has_alternative %} &middot; suggested {{ v.alternative_label }}{% endif %}</div>
+        </div>
+        {{ badge(v.status_label, v.status_tone) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="card-body"><p class="muted mb-0">You have not requested any viewings yet. Open a listing and choose <strong>Request a property viewing</strong>.</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 <div class="tabs mb-3">
   <a class="tab {{ 'active' if not status }}" href="{{ url_for('seeker.reservations') }}">All ({{ counts.values() | sum }})</a>
   {% for value in C.RESERVATION_STATUSES %}

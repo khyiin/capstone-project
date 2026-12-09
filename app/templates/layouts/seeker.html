@@ -7,6 +7,7 @@
   <a class="nav-link {{ 'active' if request.endpoint == 'seeker.favorites' }}" href="{{ url_for('seeker.favorites') }}">{{ icon('heart') }} Favorites</a>
   <a class="nav-link {{ 'active' if request.endpoint == 'seeker.preferences' }}" href="{{ url_for('seeker.preferences') }}">{{ icon('sliders-horizontal') }} Default preference</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['seeker.reservations', 'seeker.reservation_detail'] }}" href="{{ url_for('seeker.reservations') }}">{{ icon('bookmark-check') }} My reservations</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['seeker.viewings', 'seeker.viewing_detail'] }}" href="{{ url_for('seeker.viewings') }}">{{ icon('calendar-check') }} My viewings</a>
 
   {% if agreement %}
   <div class="nav-group-label">My rental home</div>

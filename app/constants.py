@@ -138,29 +138,110 @@ RESERVATION_PENDING = "pending"
 RESERVATION_APPROVED = "approved"
 RESERVATION_REJECTED = "rejected"
 RESERVATION_CANCELLED = "cancelled"
+RESERVATION_EXPIRED = "expired"
 
-RESERVATION_STATUSES = (RESERVATION_PENDING, RESERVATION_APPROVED, RESERVATION_REJECTED, RESERVATION_CANCELLED)
+RESERVATION_STATUSES = (
+    RESERVATION_PENDING,
+    RESERVATION_APPROVED,
+    RESERVATION_REJECTED,
+    RESERVATION_CANCELLED,
+    RESERVATION_EXPIRED,
+)
 RESERVATION_STATUS_LABELS = {
     RESERVATION_PENDING: "Pending",
     RESERVATION_APPROVED: "Approved",
     RESERVATION_REJECTED: "Rejected",
     RESERVATION_CANCELLED: "Cancelled",
+    RESERVATION_EXPIRED: "Expired",
 }
 RESERVATION_STATUS_TONES = {
     RESERVATION_PENDING: "warning",
     RESERVATION_APPROVED: "success",
     RESERVATION_REJECTED: "danger",
     RESERVATION_CANCELLED: "muted",
+    RESERVATION_EXPIRED: "danger",
 }
 
+# --- Tenancy lifecycle (kept separate from the reservation status) ----------
+# Upcoming  -> reservation approved, capacity reserved, tenant not yet arrived.
+# Active    -> tenant has physically moved in (counts as an actual occupant).
+# Completed -> stay ended and checkout confirmed.
+# Ended     -> legacy value for tenancies closed before the move-out workflow.
+# Terminated -> stay ended earlier than expected.
+AGREEMENT_UPCOMING = "upcoming"
 AGREEMENT_ACTIVE = "active"
+AGREEMENT_COMPLETED = "completed"
 AGREEMENT_ENDED = "ended"
 AGREEMENT_TERMINATED = "terminated"
-AGREEMENT_STATUSES = (AGREEMENT_ACTIVE, AGREEMENT_ENDED, AGREEMENT_TERMINATED)
+AGREEMENT_STATUSES = (
+    AGREEMENT_UPCOMING,
+    AGREEMENT_ACTIVE,
+    AGREEMENT_COMPLETED,
+    AGREEMENT_ENDED,
+    AGREEMENT_TERMINATED,
+)
 AGREEMENT_STATUS_LABELS = {
+    AGREEMENT_UPCOMING: "Upcoming",
     AGREEMENT_ACTIVE: "Active",
+    AGREEMENT_COMPLETED: "Completed",
     AGREEMENT_ENDED: "Ended",
     AGREEMENT_TERMINATED: "Terminated",
+}
+AGREEMENT_STATUS_TONES = {
+    AGREEMENT_UPCOMING: "warning",
+    AGREEMENT_ACTIVE: "success",
+    AGREEMENT_COMPLETED: "muted",
+    AGREEMENT_ENDED: "muted",
+    AGREEMENT_TERMINATED: "danger",
+}
+
+# --- Room occupant lifecycle -----------------------------------------------
+# Reserved  -> holds a reserved slot until physical move-in is confirmed.
+# Active    -> physically moved in; counts toward actual occupants.
+# Moved out -> stay ended; the slot is released.
+OCCUPANT_RESERVED = "reserved"
+OCCUPANT_ACTIVE = "active"
+OCCUPANT_MOVED_OUT = "moved_out"
+
+# ---------------------------------------------------------------------------
+# Property viewing appointments
+# ---------------------------------------------------------------------------
+VIEWING_PENDING = "pending"
+VIEWING_APPROVED = "approved"
+VIEWING_COMPLETED = "completed"
+VIEWING_CANCELLED = "cancelled"
+
+VIEWING_STATUSES = (VIEWING_PENDING, VIEWING_APPROVED, VIEWING_COMPLETED, VIEWING_CANCELLED)
+VIEWING_STATUS_LABELS = {
+    VIEWING_PENDING: "Pending",
+    VIEWING_APPROVED: "Approved",
+    VIEWING_COMPLETED: "Completed",
+    VIEWING_CANCELLED: "Cancelled",
+}
+VIEWING_STATUS_TONES = {
+    VIEWING_PENDING: "warning",
+    VIEWING_APPROVED: "success",
+    VIEWING_COMPLETED: "info",
+    VIEWING_CANCELLED: "muted",
+}
+
+# Bookable viewing time slots (24-hour "HH:MM"), hourly from 8AM to 5PM.
+VIEWING_TIME_SLOTS = tuple(f"{hour:02d}:00" for hour in range(8, 18))
+
+# --- Tenancy extension requests (subject to owner approval) ----------------
+EXTENSION_PENDING = "pending"
+EXTENSION_APPROVED = "approved"
+EXTENSION_REJECTED = "rejected"
+EXTENSION_STATUSES = (EXTENSION_PENDING, EXTENSION_APPROVED, EXTENSION_REJECTED)
+EXTENSION_STATUS_LABELS = {
+    EXTENSION_PENDING: "Pending",
+    EXTENSION_APPROVED: "Approved",
+    EXTENSION_REJECTED: "Rejected",
+}
+EXTENSION_STATUS_TONES = {
+    EXTENSION_PENDING: "warning",
+    EXTENSION_APPROVED: "success",
+    EXTENSION_REJECTED: "danger",
 }
 
 # ---------------------------------------------------------------------------

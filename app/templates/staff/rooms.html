@@ -42,10 +42,13 @@
             <td class="num">{{ room.open_slots }} / {{ room.capacity }}</td>
             <td>{{ badge(room.availability_label, room.availability_tone) }}</td>
             <td>
-              {% if room.active_occupants %}
+              {% if room.active_occupants or room.reserved_occupants %}
               <div class="chip-list">
                 {% for occ in room.active_occupants %}
                 <span class="chip">{{ occ.tenant.short_name }}</span>
+                {% endfor %}
+                {% for occ in room.reserved_occupants %}
+                <span class="chip chip-sm">{{ occ.tenant.short_name }} &middot; reserved</span>
                 {% endfor %}
               </div>
               {% else %}
@@ -69,30 +72,37 @@
                     </div>
                     <div class="field">
                       <label class="label" for="capacity-{{ room.id }}">Capacity</label>
-                      <input class="input" type="number" id="capacity-{{ room.id }}" name="capacity" min="{{ room.occupied_slots }}" max="30" value="{{ room.capacity }}">
+                      <input class="input" type="number" id="capacity-{{ room.id }}" name="capacity" min="{{ room.occupied_slots + room.reserved_slots }}" max="30" value="{{ room.capacity }}">
                     </div>
                     <button class="btn btn-block btn-sm" type="submit">{{ icon('check', 'icon icon-sm') }} Save availability</button>
                   </form>
+
+                  {% if room.reserved_occupants %}
+                  <div class="section-title mt-2">Awaiting move-in</div>
+                  {% for occ in room.reserved_occupants %}
+                  <div class="row-between" style="gap:.5rem;padding:.35rem 0">
+                    <span class="muted" style="font-size:.82rem">{{ occ.tenant.short_name }}</span>
+                    <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}" data-confirm="Confirm move-in for {{ occ.tenant.short_name }}?">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="action" value="check_in">
+                      <input type="hidden" name="next" value="{{ request.full_path }}">
+                      <button class="btn btn-ghost btn-sm" type="submit">Confirm move-in</button>
+                    </form>
+                  </div>
+                  {% endfor %}
+                  {% endif %}
 
                   {% if room.active_occupants %}
                   <div class="section-title mt-2">Record stay</div>
                   {% for occ in room.active_occupants %}
                   <div class="row-between" style="gap:.5rem;padding:.35rem 0">
                     <span class="muted" style="font-size:.82rem">{{ occ.tenant.short_name }}</span>
-                    <span style="display:flex;gap:.35rem">
-                      <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="action" value="check_in">
-                        <input type="hidden" name="next" value="{{ request.full_path }}">
-                        <button class="btn btn-ghost btn-sm" type="submit">Check in</button>
-                      </form>
-                      <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}" data-confirm="Record check-out for {{ occ.tenant.short_name }}?">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="action" value="check_out">
-                        <input type="hidden" name="next" value="{{ request.full_path }}">
-                        <button class="btn btn-ghost btn-sm" type="submit">Check out</button>
-                      </form>
-                    </span>
+                    <form method="post" action="{{ url_for('staff.occupant_action', occupant_id=occ.id) }}" data-confirm="Confirm move-out for {{ occ.tenant.short_name }}?">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="action" value="check_out">
+                      <input type="hidden" name="next" value="{{ request.full_path }}">
+                      <button class="btn btn-ghost btn-sm" type="submit">Confirm move-out</button>
+                    </form>
                   </div>
                   {% endfor %}
                   {% endif %}

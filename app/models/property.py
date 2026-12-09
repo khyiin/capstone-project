@@ -240,10 +240,17 @@ class Room(TimestampMixin, db.Model):
 
     @property
     def active_occupants(self) -> list["RoomOccupant"]:
-        return [o for o in self.occupants if o.status == "active"]
+        """Occupants who have physically moved in (actual occupants)."""
+        return [o for o in self.occupants if o.status == C.OCCUPANT_ACTIVE]
+
+    @property
+    def reserved_occupants(self) -> list["RoomOccupant"]:
+        """Approved tenants holding a reserved slot but not yet moved in."""
+        return [o for o in self.occupants if o.status == C.OCCUPANT_RESERVED]
 
     @property
     def occupied_slots(self) -> int:
+        """Slots taken by tenants who have actually moved in."""
         return sum(
             max(1, int(occupant.agreement.reservation.occupants or 1))
             if occupant.agreement and occupant.agreement.reservation
@@ -252,8 +259,18 @@ class Room(TimestampMixin, db.Model):
         )
 
     @property
+    def reserved_slots(self) -> int:
+        """Slots held by approved reservations awaiting move-in."""
+        return sum(
+            max(1, int(occupant.agreement.reservation.occupants or 1))
+            if occupant.agreement and occupant.agreement.reservation
+            else 1
+            for occupant in self.reserved_occupants
+        )
+
+    @property
     def open_slots(self) -> int:
-        """Remaining slots, derived from real occupancy.
+        """Available slots: capacity minus actual occupants minus reserved slots.
 
         Only an administrative block (maintenance / unavailable) zeroes the
         count. The stored "occupied" status is *not* used here on purpose, so a
@@ -262,7 +279,12 @@ class Room(TimestampMixin, db.Model):
         """
         if self.status in (C.ROOM_STATUS_MAINTENANCE, C.ROOM_STATUS_UNAVAILABLE):
             return 0
-        return max(0, int(self.capacity or 0) - self.occupied_slots)
+        return max(0, int(self.capacity or 0) - self.occupied_slots - self.reserved_slots)
+
+    @property
+    def available_slots(self) -> int:
+        """Alias for :attr:`open_slots` (capacity left to offer a new tenant)."""
+        return self.open_slots
 
     @property
     def is_full(self) -> bool:
@@ -272,13 +294,14 @@ class Room(TimestampMixin, db.Model):
     def is_reservable(self) -> bool:
         """Whether this room can still receive a reservation request.
 
-        Availability is derived from capacity minus approved occupants. A room
-        is only unavailable when it is administratively blocked (maintenance or
-        explicitly marked unavailable) or every slot has been filled. The stored
-        ``status`` field for available/occupied is intentionally NOT used here —
-        it may be stale. Only the real occupancy count decides whether a seeker
-        can make a new reservation, so a partially occupied shared room stays
-        bookable as long as open_slots > 0.
+        Availability is derived from capacity minus actual occupants minus
+        reserved slots. A room is only unavailable when it is administratively
+        blocked (maintenance or explicitly marked unavailable) or every slot has
+        been committed. The stored ``status`` field for available/occupied is
+        intentionally NOT used here — it may be stale. Only the real counts
+        decide whether a seeker can make a new reservation, so a partially
+        occupied or partially reserved shared room stays bookable as long as
+        open_slots > 0.
         """
         if self.status in (C.ROOM_STATUS_MAINTENANCE, C.ROOM_STATUS_UNAVAILABLE):
             return False

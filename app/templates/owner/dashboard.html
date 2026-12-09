@@ -26,17 +26,47 @@
 
 <div class="grid grid-3 mb-3">
   <div class="stat">
+    <span class="stat-icon">{{ icon('bed-double') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.actual_occupants }}</div><div class="stat-label">Actual occupants</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('bookmark-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.reserved_slots }}</div><div class="stat-label">Reserved slots</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('door-open') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.available_slots }}</div><div class="stat-label">Available slots</div></div>
+  </div>
+</div>
+
+<div class="grid grid-3 mb-3">
+  <div class="stat">
     <span class="stat-icon">{{ icon('clock') }}</span>
     <div class="stat-body"><div class="stat-value">{{ stats.pending_reservations }}</div><div class="stat-label">Reservations awaiting decision</div></div>
   </div>
   <div class="stat">
-    <span class="stat-icon">{{ icon('bed-double') }}</span>
-    <div class="stat-body"><div class="stat-value">{{ stats.occupied_rooms }}</div><div class="stat-label">Occupied rooms</div></div>
+    <span class="stat-icon">{{ icon('user-plus') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.upcoming_tenants }}</div><div class="stat-label">Upcoming tenants</div></div>
+  </div>
+  <a class="stat" href="{{ url_for('owner.viewings', status='pending') }}">
+    <span class="stat-icon">{{ icon('calendar-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.pending_viewings }}</div><div class="stat-label">Pending viewing requests</div></div>
+  </a>
+</div>
+
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('users') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.active_tenants }}</div><div class="stat-label">Active tenants</div></div>
   </div>
   <div class="stat">
-    <span class="stat-icon">{{ icon('banknote') }}</span>
-    <div class="stat-body"><div class="stat-value">{{ stats.collected_month | peso_short }}</div><div class="stat-label">Collected this month</div></div>
+    <span class="stat-icon">{{ icon('user-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.completed_tenancies }}</div><div class="stat-label">Completed tenancies</div></div>
   </div>
+  <a class="stat" href="{{ url_for('owner.viewing_calendar') }}">
+    <span class="stat-icon">{{ icon('calendar-days') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.upcoming_viewings }}</div><div class="stat-label">Upcoming viewings</div></div>
+  </a>
 </div>
 
 <div class="grid grid-3 mb-3">
@@ -107,5 +137,28 @@
     {{ empty_state('No billing yet', 'Generate billing from a tenant record to start tracking rent.', 'wallet') }}
     {% endif %}
   </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-header">
+    <h3>{{ icon('calendar-check', 'icon') }} Recent viewing requests</h3>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('owner.viewings') }}">View all</a>
+  </div>
+  {% if viewings %}
+  <ul class="list-rows" style="padding:0 1.15rem">
+    {% for v in viewings %}
+    <li>
+      <span class="stat-icon">{{ icon('calendar-clock') }}</span>
+      <div class="grow">
+        <a class="strong" href="{{ url_for('owner.viewing_detail', viewing_id=v.id) }}">{{ v.tenant.short_name }}</a>
+        <div class="muted" style="font-size:.8rem">{{ v.listing.name }} &middot; {{ v.schedule_label }}</div>
+      </div>
+      {{ badge(v.status_label, v.status_tone) }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ empty_state('No viewing requests', 'Viewing requests from interested renters will appear here.', 'calendar-check') }}
+  {% endif %}
 </div>
 {% endblock %}

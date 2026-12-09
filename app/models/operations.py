@@ -1,6 +1,8 @@
 """Announcements, maintenance, staff tasks, reviews, notifications, activity log."""
 from __future__ import annotations
 
+from datetime import date, datetime
+
 from .. import constants as C
 from ..extensions import db
 from .base import TimestampMixin, utcnow
@@ -263,3 +265,137 @@ class ActivityLog(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
 
     user = db.relationship("User")
+
+
+class ViewingAppointment(TimestampMixin, db.Model):
+    """A renter's request to personally visit an accommodation.
+
+    A viewing appointment is deliberately kept independent of reservations and
+    occupancy: it never creates a reservation, reserves a room slot or changes
+    room capacity. The lifecycle is Pending -> Approved -> Completed, with
+    Cancelled as a terminal state. ``preferred_*`` holds the slot the tenant
+    asked for; ``scheduled_*`` holds the confirmed slot; ``alternative_*`` holds
+    a counter-proposal awaiting the tenant's accept/decline.
+    """
+
+    __tablename__ = "viewing_appointments"
+
+    id = db.Column(db.Integer, primary_key=True)
+    reference_code = db.Column(db.String(20), unique=True, nullable=False, index=True)
+
+    tenant_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    property_id = db.Column(db.Integer, db.ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True)
+    room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="SET NULL"), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    assigned_staff_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
+
+    preferred_date = db.Column(db.Date, nullable=False)
+    preferred_time = db.Column(db.String(5), nullable=False)
+    message = db.Column(db.Text)
+
+    status = db.Column(db.Enum(*C.VIEWING_STATUSES, name="viewing_status"), nullable=False, default=C.VIEWING_PENDING, index=True)
+    # Confirmed schedule (set when approved or when an alternative is accepted).
+    scheduled_date = db.Column(db.Date)
+    scheduled_time = db.Column(db.String(5))
+    # Landlord/staff counter-proposal awaiting the tenant's response.
+    alternative_date = db.Column(db.Date)
+    alternative_time = db.Column(db.String(5))
+    alternative_note = db.Column(db.Text)
+
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at = db.Column(db.DateTime)
+    decision_note = db.Column(db.Text)
+    # Guards against sending the same "upcoming viewing" reminder twice.
+    reminder_sent = db.Column(db.Boolean, nullable=False, default=False)
+
+    tenant = db.relationship("User", foreign_keys=[tenant_id], backref=db.backref("viewing_requests", lazy="dynamic"))
+    listing = db.relationship("Property", backref=db.backref("viewing_appointments", lazy="dynamic"))
+    room = db.relationship("Room")
+    owner = db.relationship("User", foreign_keys=[owner_id])
+    assigned_staff = db.relationship("User", foreign_keys=[assigned_staff_id])
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
+
+    # --- Display helpers ----------------------------------------------------
+    @property
+    def status_label(self) -> str:
+        return C.VIEWING_STATUS_LABELS.get(self.status, self.status)
+
+    @property
+    def status_tone(self) -> str:
+        return C.VIEWING_STATUS_TONES.get(self.status, "muted")
+
+    @property
+    def is_pending(self) -> bool:
+        return self.status == C.VIEWING_PENDING
+
+    @property
+    def is_approved(self) -> bool:
+        return self.status == C.VIEWING_APPROVED
+
+    @property
+    def is_closed(self) -> bool:
+        return self.status in (C.VIEWING_COMPLETED, C.VIEWING_CANCELLED)
+
+    @property
+    def has_alternative(self) -> bool:
+        """True when a counter-proposal is waiting for the tenant to respond."""
+        return self.status == C.VIEWING_PENDING and self.alternative_date is not None
+
+    @property
+    def effective_date(self) -> date | None:
+        """The date the appointment effectively sits on."""
+        return self.scheduled_date or self.preferred_date
+
+    @property
+    def effective_time(self) -> str | None:
+        return self.scheduled_time or self.preferred_time
+
+    @property
+    def is_upcoming(self) -> bool:
+        day = self.effective_date
+        return bool(day and day >= date.today() and self.status in (C.VIEWING_PENDING, C.VIEWING_APPROVED))
+
+    @property
+    def schedule_label(self) -> str:
+        day = self.effective_date
+        if not day:
+            return "-"
+        label = f"{day.strftime('%b %d, %Y')}"
+        if self.effective_time:
+            label += f" at {self.effective_time}"
+        return label
+
+    @property
+    def alternative_label(self) -> str:
+        if not self.alternative_date:
+            return "-"
+        label = self.alternative_date.strftime("%b %d, %Y")
+        if self.alternative_time:
+            label += f" at {self.alternative_time}"
+        return label
+
+    # --- Conflict detection -------------------------------------------------
+    @classmethod
+    def conflicts(cls, *, property_id, on_date, at_time, exclude_id=None, personnel_id=None):
+        """Return an existing appointment that clashes with a proposed slot.
+
+        A clash is the same property (or the same assigned viewing personnel) at
+        the same date and time among still-open appointments. Used to stop
+        double-booking a property or a staff member.
+        """
+        if not on_date or not at_time:
+            return None
+        slot = db.or_(
+            db.and_(cls.scheduled_date == on_date, cls.scheduled_time == at_time),
+            db.and_(cls.scheduled_date.is_(None), cls.preferred_date == on_date, cls.preferred_time == at_time),
+        )
+        conditions = [db.and_(cls.property_id == property_id, slot)]
+        if personnel_id:
+            conditions.append(db.and_(cls.assigned_staff_id == personnel_id, slot))
+        query = cls.query.filter(cls.status.in_((C.VIEWING_PENDING, C.VIEWING_APPROVED))).filter(db.or_(*conditions))
+        if exclude_id:
+            query = query.filter(cls.id != exclude_id)
+        return query.first()
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<ViewingAppointment {self.reference_code} {self.status}>"

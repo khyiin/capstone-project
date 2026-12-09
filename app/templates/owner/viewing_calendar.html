@@ -1,0 +1,69 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge %}
+{% block title %}Viewing calendar - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Viewing calendar{% endblock %}
+{% block page_title %}Viewing calendar{% endblock %}
+{% block page_sub %}<p class="sub">Approved appointments and pending requests across your listings. Use it to spot free slots and avoid overlaps.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.viewing_calendar', year=prev[0], month=prev[1]) }}">{{ icon('chevron-left', 'icon icon-sm') }} Prev</a>
+  <a class="btn btn-outline" href="{{ url_for('owner.viewing_calendar') }}">Today</a>
+  <a class="btn" href="{{ url_for('owner.viewing_calendar', year=next[0], month=next[1]) }}">Next {{ icon('chevron-right', 'icon icon-sm') }}</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start;">
+  <div class="card">
+    <div class="card-header">
+      <h3>{{ icon('calendar-days', 'icon') }} {{ month_label }}</h3>
+      <div class="chip-list">
+        <span class="chip chip-sm cal-event-pending">Pending</span>
+        <span class="chip chip-sm cal-event-approved">Approved</span>
+        <span class="chip chip-sm cal-event-completed">Completed</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="calendar">
+        {% for day in weekdays %}<div class="cal-head">{{ day }}</div>{% endfor %}
+        {% for week in weeks %}
+          {% for cell in week %}
+          <div class="cal-cell {{ 'blank' if not cell.in_month }} {{ 'today' if cell.is_today }}">
+            <div class="cal-day">{{ cell.date.day }}</div>
+            {% for event in cell.events %}
+            <a class="cal-event cal-event-{{ event.tone }}" title="{{ event.viewing.listing.name }} - {{ event.viewing.tenant.short_name }}"
+               href="{{ url_for('owner.viewing_detail', viewing_id=event.viewing.id) }}">{{ event.label }}</a>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('list', 'icon') }} Upcoming viewings</h3></div>
+      {% if upcoming %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for v in upcoming %}
+        <li>
+          <span class="stat-icon">{{ icon('calendar-clock') }}</span>
+          <div class="grow">
+            <a class="strong" href="{{ url_for('owner.viewing_detail', viewing_id=v.id) }}">{{ v.tenant.short_name }}</a>
+            <div class="muted" style="font-size:.8rem">{{ v.schedule_label }} &middot; {{ v.listing.name }}</div>
+          </div>
+          {{ badge(v.status_label, v.status_tone) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body muted">No upcoming viewings this period.</div>
+      {% endif %}
+    </div>
+    <div class="card">
+      <div class="card-body">
+        <a class="btn btn-outline btn-block" href="{{ url_for('owner.viewings') }}">{{ icon('calendar-check', 'icon icon-sm') }} View all viewing requests</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

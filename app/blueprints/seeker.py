@@ -38,6 +38,9 @@ from ..forms import (
     PreferenceForm,
     ProfileForm,
     ReservationForm,
+    TenancyExtensionForm,
+    ViewingRequestForm,
+    ViewingResponseForm,
 )
 from ..models import (
     Amenity,
@@ -48,19 +51,23 @@ from ..models import (
     Payment,
     PaymentTransaction,
     Property,
+    PropertyStaff,
     RentalAgreement,
     Reservation,
     Review,
     Room,
+    TenancyExtension,
     TenantPreference,
     TenantPreferredAmenity,
     TenantPreferredPolicy,
+    ViewingAppointment,
 )
 from ..security import seeker_required
 from ..services.audit import notify, record_activity
 from ..services.geo import haversine_km, travel_label
 from ..services.matching import build_criteria, evaluate as evaluate_suitability
 from ..services.paymongo import PayMongoClient, PayMongoError
+from ..services.viewings import send_due_viewing_reminders
 
 seeker_bp = Blueprint("seeker", __name__, url_prefix="/seeker")
 
@@ -656,6 +663,7 @@ def property_detail(property_id, room_id):
         other_rooms=other_rooms,
         other_room_scores=other_room_scores,
         form=form,
+        viewing_form=ViewingRequestForm(),
         similar=similar,
         distances=_distance_rows(prop),
         already_reserved=already_reserved,
@@ -758,13 +766,34 @@ def preferences():
 @seeker_bp.route("/reservations")
 @seeker_required
 def reservations():
+    send_due_viewing_reminders()
     status = (request.args.get("status") or "").strip()
     query = current_user.reservations
     if status in C.RESERVATION_STATUSES:
         query = query.filter_by(status=status)
     items = query.order_by(Reservation.created_at.desc()).all()
     counts = {s: current_user.reservations.filter_by(status=s).count() for s in C.RESERVATION_STATUSES}
-    return render_template("seeker/reservations.html", reservations=items, status=status, counts=counts)
+    # The tenant's current tenancy (if any) and their latest viewing requests,
+    # so the dashboard can show reservation, tenancy and viewing status together.
+    agreement = (
+        RentalAgreement.query.filter_by(tenant_id=current_user.id)
+        .order_by(RentalAgreement.created_at.desc())
+        .first()
+    )
+    viewings = (
+        ViewingAppointment.query.filter_by(tenant_id=current_user.id)
+        .order_by(ViewingAppointment.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    return render_template(
+        "seeker/reservations.html",
+        reservations=items,
+        status=status,
+        counts=counts,
+        agreement=agreement,
+        viewings=viewings,
+    )
 
 
 @seeker_bp.route("/reservations/<int:reservation_id>")
@@ -918,6 +947,202 @@ def reservation_cancel(reservation_id):
 
 
 # ---------------------------------------------------------------------------
+# Property viewings
+#
+# A viewing appointment is completely separate from a reservation: it never
+# creates a reservation, reserves a slot or changes room capacity. It simply
+# books time to visit. Statuses: Pending -> Approved -> Completed, or Cancelled.
+# ---------------------------------------------------------------------------
+def _viewing_or_404(viewing_id: int) -> ViewingAppointment:
+    viewing = db.session.get(ViewingAppointment, viewing_id)
+    if viewing is None or viewing.tenant_id != current_user.id:
+        abort(404)
+    return viewing
+
+
+def _new_viewing_reference() -> str:
+    for _ in range(20):
+        code = f"VW-{datetime.utcnow():%y%m%d}-{random.randint(1000, 9999)}"
+        if not ViewingAppointment.query.filter_by(reference_code=code).first():
+            return code
+    return f"VW-{datetime.utcnow():%Y%m%d%H%M%S}"
+
+
+def _notify_viewing_staff(prop: Property, title: str, message: str, *, link: str) -> None:
+    """Notify every staff member assigned to the property (no duplicates)."""
+    rows = db.session.query(PropertyStaff.staff_id).filter_by(property_id=prop.id).all()
+    for (staff_id,) in rows:
+        notify(staff_id, title, message=message, category="viewing", link=link, commit=False)
+
+
+@seeker_bp.route("/property/<int:property_id>/viewing", defaults={"room_id": None}, methods=["POST"])
+@seeker_bp.route("/property/<int:property_id>/room/<int:room_id>/viewing", methods=["POST"])
+@seeker_required
+def viewing_request(property_id, room_id):
+    prop = db.session.get(Property, property_id)
+    if prop is None or not prop.is_active:
+        abort(404)
+    room = db.session.get(Room, room_id) if room_id is not None else None
+    if room is not None and room.property_id != prop.id:
+        abort(404)
+    back = url_for("seeker.property_detail", property_id=prop.id, room_id=room.id if room else None)
+
+    form = ViewingRequestForm()
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(back)
+
+    existing = (
+        ViewingAppointment.query.filter_by(tenant_id=current_user.id, property_id=prop.id)
+        .filter(ViewingAppointment.status.in_((C.VIEWING_PENDING, C.VIEWING_APPROVED)))
+        .first()
+    )
+    if existing is not None:
+        flash("You already have an open viewing request for this property.", "warning")
+        return redirect(url_for("seeker.viewing_detail", viewing_id=existing.id))
+
+    viewing = ViewingAppointment(
+        reference_code=_new_viewing_reference(),
+        tenant_id=current_user.id,
+        property_id=prop.id,
+        room_id=room.id if room else None,
+        owner_id=prop.owner_id,
+        preferred_date=form.preferred_date.data,
+        preferred_time=form.preferred_time.data,
+        message=(form.message.data or "").strip() or None,
+        status=C.VIEWING_PENDING,
+    )
+    db.session.add(viewing)
+    db.session.flush()
+    record_activity("request_viewing", entity_type="viewing", entity_id=viewing.id,
+                    description=f"Requested a viewing of {prop.name} ({viewing.reference_code}).", commit=False)
+    notify(prop.owner_id, "New property viewing request",
+           message=f"{current_user.full_name} requested to view {prop.name} on {viewing.schedule_label}.",
+           category="viewing", link=url_for("owner.viewing_detail", viewing_id=viewing.id), commit=False)
+    _notify_viewing_staff(prop, "New property viewing request",
+                          f"{current_user.full_name} requested to view {prop.name} on {viewing.schedule_label}.",
+                          link=url_for("staff.viewing_detail", viewing_id=viewing.id))
+    db.session.commit()
+    flash("Viewing request sent. The property team will confirm your schedule.", "success")
+    return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+
+@seeker_bp.route("/viewings")
+@seeker_required
+def viewings():
+    send_due_viewing_reminders()
+    status = (request.args.get("status") or "").strip()
+    query = ViewingAppointment.query.filter_by(tenant_id=current_user.id)
+    if status in C.VIEWING_STATUSES:
+        query = query.filter(ViewingAppointment.status == status)
+    items = query.order_by(ViewingAppointment.preferred_date.desc(), ViewingAppointment.preferred_time.desc()).all()
+    counts = {
+        s: ViewingAppointment.query.filter_by(tenant_id=current_user.id, status=s).count()
+        for s in C.VIEWING_STATUSES
+    }
+    return render_template(
+        "seeker/viewings.html",
+        layout=_layout(),
+        viewings=items,
+        status=status,
+        counts=counts,
+        viewing_status_labels=C.VIEWING_STATUS_LABELS,
+    )
+
+
+@seeker_bp.route("/viewings/<int:viewing_id>")
+@seeker_required
+def viewing_detail(viewing_id):
+    viewing = _viewing_or_404(viewing_id)
+    return render_template(
+        "seeker/viewing_detail.html",
+        layout=_layout(),
+        viewing=viewing,
+        response_form=ViewingResponseForm(),
+        cancellation_form=CancellationForm(),
+    )
+
+
+@seeker_bp.route("/viewings/<int:viewing_id>/respond", methods=["POST"])
+@seeker_required
+def viewing_respond(viewing_id):
+    """The tenant accepts or declines a suggested alternative schedule."""
+    viewing = _viewing_or_404(viewing_id)
+    form = ViewingResponseForm()
+    if not form.validate_on_submit():
+        flash("Could not process your response.", "error")
+        return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+    if not viewing.has_alternative:
+        flash("There is no suggested schedule awaiting your response.", "warning")
+        return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+    action = form.action.data
+    note = (form.note.data or "").strip() or None
+    if action == "accept":
+        viewing.scheduled_date = viewing.alternative_date
+        viewing.scheduled_time = viewing.alternative_time
+        viewing.status = C.VIEWING_APPROVED
+        viewing.alternative_date = None
+        viewing.alternative_time = None
+        viewing.alternative_note = None
+        title = "Viewing schedule accepted"
+        message = (f"{current_user.short_name} accepted the new viewing schedule for {viewing.listing.name}: "
+                   f"{viewing.schedule_label}.")
+        flash("You accepted the new viewing schedule.", "success")
+    elif action == "decline":
+        viewing.alternative_date = None
+        viewing.alternative_time = None
+        viewing.alternative_note = None
+        viewing.decision_note = note or "Tenant declined the suggested schedule."
+        title = "Viewing schedule declined"
+        message = f"{current_user.short_name} declined the suggested viewing schedule for {viewing.listing.name}."
+        flash("You declined the suggested schedule. The property team will follow up.", "info")
+    else:
+        flash("Choose whether to accept or decline.", "error")
+        return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+    notify(viewing.owner_id, title, message=message, category="viewing",
+           link=url_for("owner.viewing_detail", viewing_id=viewing.id), commit=False)
+    _notify_viewing_staff(viewing.listing, title, message,
+                          link=url_for("staff.viewing_detail", viewing_id=viewing.id))
+    record_activity("respond_viewing", entity_type="viewing", entity_id=viewing.id,
+                    description=f"Tenant {action}ed the alternative for viewing {viewing.reference_code}.", commit=False)
+    db.session.commit()
+    return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+
+@seeker_bp.route("/viewings/<int:viewing_id>/cancel", methods=["POST"])
+@seeker_required
+def viewing_cancel(viewing_id):
+    viewing = _viewing_or_404(viewing_id)
+    form = CancellationForm()
+    if not form.validate_on_submit():
+        flash("Could not process the cancellation.", "error")
+        return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+    if viewing.is_closed:
+        flash("This viewing appointment can no longer be cancelled.", "warning")
+        return redirect(url_for("seeker.viewing_detail", viewing_id=viewing.id))
+
+    viewing.status = C.VIEWING_CANCELLED
+    viewing.decision_note = (form.reason.data or "").strip() or "Cancelled by the tenant."
+    notify(viewing.owner_id, "Viewing cancelled",
+           message=f"{current_user.short_name} cancelled the viewing of {viewing.listing.name}.",
+           category="viewing", link=url_for("owner.viewing_detail", viewing_id=viewing.id), commit=False)
+    _notify_viewing_staff(viewing.listing, "Viewing cancelled",
+                          f"{current_user.short_name} cancelled the viewing of {viewing.listing.name}.",
+                          link=url_for("staff.viewing_detail", viewing_id=viewing.id))
+    record_activity("cancel_viewing", entity_type="viewing", entity_id=viewing.id,
+                    description=f"Cancelled viewing {viewing.reference_code}.", commit=False)
+    db.session.commit()
+    flash("Viewing appointment cancelled.", "info")
+    return redirect(url_for("seeker.viewings"))
+
+
+# ---------------------------------------------------------------------------
 # Rental living space
 # ---------------------------------------------------------------------------
 def _require_agreement() -> RentalAgreement | None:
@@ -939,6 +1164,13 @@ def rental_home():
     payments = _tenant_payments(current_user)
     outstanding = [p for p in payments if not p.is_settled]
 
+    extensions = (
+        TenancyExtension.query.filter_by(agreement_id=agreement.id)
+        .order_by(TenancyExtension.created_at.desc())
+        .all()
+    )
+    pending_extension = next((e for e in extensions if e.is_pending), None)
+
     return render_template(
         "seeker/rental_home.html",
         agreement=agreement,
@@ -949,7 +1181,84 @@ def rental_home():
         next_payment=outstanding[0] if outstanding else None,
         outstanding_total=sum(p.balance for p in outstanding),
         landlord=prop.owner,
+        extensions=extensions,
+        pending_extension=pending_extension,
+        extension_form=TenancyExtensionForm(),
     )
+
+
+@seeker_bp.route("/rental/extension", methods=["POST"])
+@seeker_required
+def extension_request():
+    """An active tenant asks the owner to extend the tenancy end date.
+
+    The request is its own record; the agreement's end date only moves once the
+    owner approves, so an unapproved request never changes the tenancy.
+    """
+    agreement = _active_agreement(current_user)
+    if agreement is None:
+        flash("You need an active tenancy to request an extension.", "info")
+        return redirect(url_for("seeker.reservations"))
+
+    form = TenancyExtensionForm()
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(url_for("seeker.rental_home"))
+
+    requested = form.requested_end_date.data
+    if agreement.end_date and requested <= agreement.end_date:
+        flash("Choose an extension date later than your current end date.", "error")
+        return redirect(url_for("seeker.rental_home"))
+
+    existing = TenancyExtension.query.filter_by(
+        agreement_id=agreement.id, status=C.EXTENSION_PENDING
+    ).first()
+    if existing is not None:
+        flash("You already have an extension request awaiting a decision.", "warning")
+        return redirect(url_for("seeker.rental_home"))
+
+    extension = TenancyExtension(
+        agreement_id=agreement.id,
+        tenant_id=current_user.id,
+        previous_end_date=agreement.end_date,
+        requested_end_date=requested,
+        note=(form.note.data or "").strip() or None,
+        status=C.EXTENSION_PENDING,
+    )
+    db.session.add(extension)
+    db.session.flush()
+    record_activity("request_extension", entity_type="tenancy_extension", entity_id=extension.id,
+                    description=f"Requested to extend the tenancy to {requested:%b %d, %Y}.", commit=False)
+    notify(agreement.listing.owner_id, "Tenancy extension requested",
+           message=(f"{current_user.full_name} asked to extend their stay at "
+                    f"{agreement.listing.name} to {requested:%b %d, %Y}."),
+           category="tenancy", link=url_for("owner.tenant_detail", tenant_id=current_user.id), commit=False)
+    db.session.commit()
+    flash("Extension request sent. The owner will review it shortly.", "success")
+    return redirect(url_for("seeker.rental_home"))
+
+
+@seeker_bp.route("/rental/extension/<int:extension_id>/withdraw", methods=["POST"])
+@seeker_required
+def extension_withdraw(extension_id):
+    """Withdraw a still-pending extension request."""
+    extension = db.session.get(TenancyExtension, extension_id)
+    if extension is None or extension.tenant_id != current_user.id:
+        abort(404)
+    if not extension.is_pending:
+        flash("This request has already been decided and can no longer be withdrawn.", "warning")
+        return redirect(url_for("seeker.rental_home"))
+
+    extension.status = C.EXTENSION_REJECTED
+    extension.decided_at = datetime.utcnow()
+    extension.decision_note = "Withdrawn by the tenant."
+    record_activity("withdraw_extension", entity_type="tenancy_extension", entity_id=extension.id,
+                    description="Withdrew a pending extension request.", commit=False)
+    db.session.commit()
+    flash("Extension request withdrawn.", "info")
+    return redirect(url_for("seeker.rental_home"))
 
 
 def _month_grid(year, month, events, today) -> list[list[dict]]:

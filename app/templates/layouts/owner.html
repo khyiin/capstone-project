@@ -9,6 +9,8 @@
 
   <div class="nav-group-label">Operations</div>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.reservations', 'owner.reservation_detail'] }}" href="{{ url_for('owner.reservations') }}">{{ icon('bookmark-check') }} Reservations</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['owner.viewings', 'owner.viewing_detail'] }}" href="{{ url_for('owner.viewings') }}">{{ icon('calendar-check') }} Viewings</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'owner.viewing_calendar' }}" href="{{ url_for('owner.viewing_calendar') }}">{{ icon('calendar-days') }} Viewing calendar</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.tenants', 'owner.tenant_detail'] }}" href="{{ url_for('owner.tenants') }}">{{ icon('users') }} Tenants</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.payments', 'owner.payment_detail'] }}" href="{{ url_for('owner.payments') }}">{{ icon('receipt') }} Payments</a>
   <a class="nav-link {{ 'active' if request.endpoint == 'owner.messages' }}" href="{{ url_for('owner.messages') }}">{{ icon('mail') }} Messages</a>

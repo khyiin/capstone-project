@@ -10,6 +10,11 @@
   {% endif %}
   {% if perm and perm.allows('can_view_reservations') %}
   <a class="nav-link {{ 'active' if request.endpoint in ['staff.reservations', 'staff.reservation_detail'] }}" href="{{ url_for('staff.reservations') }}">{{ icon('bookmark-check') }} Reservations</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['staff.viewings', 'staff.viewing_detail'] }}" href="{{ url_for('staff.viewings') }}">{{ icon('calendar-check') }} Viewings</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'staff.viewing_calendar' }}" href="{{ url_for('staff.viewing_calendar') }}">{{ icon('calendar-days') }} Viewing calendar</a>
+  {% endif %}
+  {% if perm and (perm.allows('can_manage_rooms') or perm.allows('can_manage_tenants')) %}
+  <a class="nav-link {{ 'active' if request.endpoint == 'staff.moveins' }}" href="{{ url_for('staff.moveins') }}">{{ icon('log-in') }} Move-ins &amp; move-outs</a>
   {% endif %}
   {% if perm and perm.allows('can_manage_rooms') %}
   <a class="nav-link {{ 'active' if request.endpoint == 'staff.rooms' }}" href="{{ url_for('staff.rooms') }}">{{ icon('door-open') }} Rooms &amp; slots</a>

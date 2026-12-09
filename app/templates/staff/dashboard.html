@@ -27,16 +27,35 @@
     <div class="stat-body"><div class="stat-value">{{ stats.open_slots }} / {{ stats.total_slots }}</div><div class="stat-label">Slots open</div></div>
   </div>
   <div class="stat">
-    <span class="stat-icon">{{ icon('users') }}</span>
-    <div class="stat-body"><div class="stat-value">{{ stats.active_tenants }}</div><div class="stat-label">Active tenants</div></div>
+    <span class="stat-icon">{{ icon('bed-double') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.actual_occupants }}</div><div class="stat-label">Actual occupants</div></div>
   </div>
   <div class="stat">
-    <span class="stat-icon">{{ icon('calendar-check') }}</span>
-    <div class="stat-body"><div class="stat-value">{{ stats.upcoming_checkins }}</div><div class="stat-label">Upcoming check-ins</div></div>
+    <span class="stat-icon">{{ icon('bookmark-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.reserved_slots }}</div><div class="stat-label">Reserved slots</div></div>
   </div>
   <a class="stat" href="{{ url_for('staff.messages') }}">
     <span class="stat-icon">{{ icon('mail') }}</span>
     <div class="stat-body"><div class="stat-value">{{ stats.unread_messages }}</div><div class="stat-label">Unread messages</div></div>
+  </a>
+</div>
+
+<div class="grid grid-4 mb-3">
+  <a class="stat" href="{{ url_for('staff.moveins') }}">
+    <span class="stat-icon">{{ icon('log-in') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.awaiting_movein }}</div><div class="stat-label">Awaiting move-in</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('staff.moveins') }}">
+    <span class="stat-icon">{{ icon('log-out') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.awaiting_checkout }}</div><div class="stat-label">Awaiting checkout</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('staff.viewings', status='pending') }}">
+    <span class="stat-icon">{{ icon('calendar-check') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.pending_viewings }}</div><div class="stat-label">Pending viewing requests</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('staff.viewing_calendar') }}">
+    <span class="stat-icon">{{ icon('calendar-days') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ stats.upcoming_viewings }}</div><div class="stat-label">Upcoming viewings</div></div>
   </a>
 </div>
 
@@ -109,4 +128,29 @@
   </div>
   {% endif %}
 </div>
+
+{% if perm and perm.allows('can_view_reservations') %}
+<div class="card mt-3">
+  <div class="card-header">
+    <h3>{{ icon('calendar-check', 'icon') }} Recent viewing requests</h3>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('staff.viewings') }}">View all</a>
+  </div>
+  {% if viewings %}
+  <ul class="list-rows" style="padding:0 1.15rem">
+    {% for v in viewings %}
+    <li>
+      <span class="stat-icon">{{ icon('calendar-clock') }}</span>
+      <div class="grow">
+        <a class="strong" href="{{ url_for('staff.viewing_detail', viewing_id=v.id) }}">{{ v.tenant.short_name }}</a>
+        <div class="muted" style="font-size:.8rem">{{ v.listing.name }} &middot; {{ v.schedule_label }}</div>
+      </div>
+      {{ badge(v.status_label, v.status_tone) }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ empty_state('No viewing requests', 'Viewing requests for your assigned listings will appear here.', 'calendar-check') }}
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}

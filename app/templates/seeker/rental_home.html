@@ -1,5 +1,5 @@
 {% extends "layouts/seeker.html" %}
-{% from "partials/macros.html" import icon, badge, empty_state, detail %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail, render_field %}
 {% block title %}My rental home - {{ APP_NAME }}{% endblock %}
 {% block topbar_title %}My rental home{% endblock %}
 {% block page_title %}My rental home{% endblock %}
@@ -139,6 +139,48 @@
       <p class="muted mb-0">Contact details are not available.</p>
       {% endif %}
     </div>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-header">
+    <h3>{{ icon('calendar-plus', 'icon') }} Lease extension</h3>
+    {% if pending_extension %}{{ badge('Pending review', 'warning') }}{% endif %}
+  </div>
+  <div class="card-body">
+    {% if pending_extension %}
+    <p class="muted">You requested to extend the lease to <strong>{{ pending_extension.requested_end_date | human_date }}</strong>. The owner will review it shortly.</p>
+    <form method="post" action="{{ url_for('seeker.extension_withdraw', extension_id=pending_extension.id) }}"
+          data-confirm="Withdraw this extension request?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline btn-sm" type="submit">{{ icon('x', 'icon icon-sm') }} Withdraw request</button>
+    </form>
+    {% else %}
+    <p class="muted">Need more time? Ask the owner to move your lease end date. Extending your stay keeps the same room and does not change your occupancy.</p>
+    <form method="post" action="{{ url_for('seeker.extension_request') }}">
+      {{ extension_form.hidden_tag() }}
+      <div class="grid grid-2">
+        {{ render_field(extension_form.requested_end_date) }}
+        {{ render_field(extension_form.note, placeholder='Why do you need more time? (optional)') }}
+      </div>
+      <button class="btn" type="submit">{{ icon('calendar-plus', 'icon icon-sm') }} Request extension</button>
+    </form>
+    {% endif %}
+
+    {% if extensions %}
+    <div class="section-title mt-3">Request history</div>
+    <ul class="list-rows">
+      {% for ext in extensions %}
+      <li>
+        <div class="grow">
+          <span class="strong">Extend to {{ ext.requested_end_date | human_date }}</span>
+          <div class="muted" style="font-size:.8rem">Requested {{ ext.created_at | human_date }}{% if ext.decision_note %} &middot; {{ ext.decision_note }}{% endif %}</div>
+        </div>
+        {{ badge(ext.status_label, ext.status_tone) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

@@ -1,0 +1,66 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Viewings - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Viewings{% endblock %}
+{% block page_title %}Property viewing requests{% endblock %}
+{% block page_sub %}<p class="sub">Review incoming viewing requests for your assigned listings. Viewings never reserve a room or affect capacity.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('staff.viewing_calendar') }}">{{ icon('calendar-days', 'icon icon-sm') }} Viewing calendar</a>
+{% endblock %}
+
+{% block content %}
+<div class="tabs mb-2">
+  <a class="tab {{ 'active' if not status }}" href="{{ url_for('staff.viewings', property_id=property_id or None) }}">All ({{ counts.values() | sum }})</a>
+  {% for value in C.VIEWING_STATUSES %}
+  <a class="tab {{ 'active' if status == value }}" href="{{ url_for('staff.viewings', status=value, property_id=property_id or None) }}">{{ C.VIEWING_STATUS_LABELS[value] }} ({{ counts[value] }})</a>
+  {% endfor %}
+</div>
+
+{% if properties | length > 1 %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('staff.viewings') }}">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <div class="field">
+    <label class="label" for="property_id">Listing</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All assigned listings</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Filter</button></div>
+</form>
+{% endif %}
+
+{% if viewings %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Reference</th><th>Tenant</th><th>Listing</th><th>Room</th><th>Schedule</th><th>Status</th><th class="text-right">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for v in viewings %}
+        <tr>
+          <td class="mono">{{ v.reference_code }}</td>
+          <td>
+            <a class="strong" href="{{ url_for('staff.viewing_detail', viewing_id=v.id) }}">{{ v.tenant.short_name }}</a>
+            <div class="muted" style="font-size:.78rem">{{ v.tenant.email }}</div>
+          </td>
+          <td>{{ v.listing.name }}</td>
+          <td>{{ v.room.display_name if v.room else 'Any room' }}</td>
+          <td>{{ v.schedule_label }}{% if v.has_alternative %}<div class="muted" style="font-size:.78rem">Alt: {{ v.alternative_label }}</div>{% endif %}</td>
+          <td>{{ badge(v.status_label, v.status_tone) }}</td>
+          <td class="text-right">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('staff.viewing_detail', viewing_id=v.id) }}">{{ icon('eye', 'icon icon-sm') }} Review</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No viewing requests', 'Requests for your assigned listings will appear here for review.', 'calendar-check') }}
+{% endif %}
+{% endblock %}

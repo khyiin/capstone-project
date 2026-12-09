@@ -19,6 +19,7 @@ from .tenancy import (
     RentalAgreement,
     Reservation,
     RoomOccupant,
+    TenancyExtension,
     TenantPreference,
     TenantPreferredAmenity,
     TenantPreferredBarangay,
@@ -36,6 +37,7 @@ from .operations import (
     ReservationReview,
     Review,
     Task,
+    ViewingAppointment,
 )
 
 __all__ = [
@@ -61,6 +63,7 @@ __all__ = [
     "Reservation",
     "RentalAgreement",
     "RoomOccupant",
+    "TenancyExtension",
     "Favorite",
     "Payment",
     "PaymentTransaction",
@@ -72,5 +75,6 @@ __all__ = [
     "Notification",
     "Message",
     "ReservationReview",
+    "ViewingAppointment",
     "ActivityLog",
 ]
