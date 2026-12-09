@@ -1,0 +1,132 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, render_field %}
+{% block title %}Expenses &amp; budgets - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Expenses &amp; budgets{% endblock %}
+{% block page_title %}Expense &amp; budget management{% endblock %}
+{% block page_sub %}<p class="sub">Record operating expenses and set a monthly budget per property. Totals and remaining budget update automatically.</p>{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.expenses') }}">
+  <div class="field">
+    <label class="label" for="property_id">Property</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All properties</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="category">Category</label>
+    <select class="select" id="category" name="category" data-autosubmit>
+      <option value="">All categories</option>
+      {% for value in C.EXPENSE_CATEGORIES %}
+      <option value="{{ value }}" {{ 'selected' if category == value }}>{{ category_labels[value] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="start">From</label>
+    <input class="input" type="date" id="start" name="start" value="{{ start.isoformat() }}">
+  </div>
+  <div class="field">
+    <label class="label" for="end">To</label>
+    <input class="input" type="date" id="end" name="end" value="{{ end.isoformat() }}">
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Apply</button></div>
+</form>
+
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ total | peso_short }}</div><div class="stat-label">Total expenses in range</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('list') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ expenses | length }}</div><div class="stat-label">Expense records</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('calendar') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ start.strftime('%b %d') }} – {{ end.strftime('%b %d') }}</div><div class="stat-label">Active period</div></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('plus-circle', 'icon') }} Record an expense</h3></div>
+    <form class="card-body" method="post" action="{{ url_for('owner.expense_create') }}">
+      {{ create_form.hidden_tag() }}
+      {{ render_field(create_form.property_id) }}
+      {{ render_field(create_form.category) }}
+      {{ render_field(create_form.amount, placeholder='0.00', min_value=0) }}
+      {{ render_field(create_form.expense_date) }}
+      {{ render_field(create_form.description, placeholder='e.g. Meralco bill for September') }}
+      {{ render_field(create_form.notes, placeholder='Optional details', rows=2) }}
+      <button class="btn btn-block" type="submit">{{ icon('save', 'icon icon-sm') }} Save expense</button>
+    </form>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('target', 'icon') }} Monthly budgets</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('owner.budget_set') }}">
+        {{ budget_form.hidden_tag() }}
+        {{ render_field(budget_form.property_id) }}
+        {{ render_field(budget_form.period, placeholder='YYYY-MM') }}
+        {{ render_field(budget_form.amount, placeholder='0.00', min_value=0) }}
+        <button class="btn btn-block" type="submit">{{ icon('save', 'icon icon-sm') }} Set budget</button>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('gauge', 'icon') }} Budget status</h3></div>
+      {% if budget_rows %}
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for row in budget_rows %}
+        <li>
+          <span class="stat-icon">{{ icon('building-2') }}</span>
+          <div class="grow">
+            <div class="strong">{{ row.property.name }}</div>
+            <div class="muted" style="font-size:.78rem">Spent {{ row.spent | peso }} of {{ row.budget | peso }} &middot; remaining {{ row.remaining | peso }}</div>
+          </div>
+          {% if row.budget and row.over %}{{ badge('Over budget', 'danger') }}
+          {% elif row.budget %}{{ badge(row.used_pct ~ '%', 'success') }}
+          {% else %}{{ badge('No budget', 'muted') }}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="card-body"><p class="muted mb-0">No properties to budget yet.</p></div>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3>{{ icon('list', 'icon') }} Expense history</h3></div>
+  {% if expenses %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Category</th><th>Property</th><th>Description</th><th class="num">Amount</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+        {% for e in expenses %}
+        <tr>
+          <td>{{ e.expense_date | human_date }}</td>
+          <td>{{ icon(e.category_icon, 'icon icon-sm') }} {{ e.category_label }}</td>
+          <td>{{ e.listing.name if e.listing else '-' }}</td>
+          <td>{{ e.description }}</td>
+          <td class="num">{{ e.amount | peso }}</td>
+          <td class="text-right">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('owner.expense_edit', expense_id=e.id) }}">{{ icon('pencil', 'icon icon-sm') }} Edit</a>
+            <form method="post" action="{{ url_for('owner.expense_delete', expense_id=e.id) }}" class="inline" data-confirm="Delete this expense record?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash-2', 'icon icon-sm') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('No expenses recorded', 'Record electricity, water, internet, cleaning and repair costs here.', 'receipt') }}
+  {% endif %}
+</div>
+{% endblock %}

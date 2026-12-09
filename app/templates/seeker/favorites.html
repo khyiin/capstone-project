@@ -102,13 +102,10 @@
 
   function setMode(on) {
     var label = document.getElementById('compare-mode-label');
-    var toggle = document.getElementById('compare-mode-toggle');
     grid.classList.toggle('compare-active', on);
     if (label) label.textContent = on ? 'Exit compare' : 'Select to Compare';
-    if (toggle) {
-      toggle.classList.toggle('btn-outline', !on);
-      toggle.classList.toggle('btn', on);
-    }
+    // Keep the button's base ``btn btn-outline`` classes untouched so its
+    // appearance stays identical before, during and after compare mode.
     if (!on) {
       document.querySelectorAll('.compare-checkbox:checked').forEach(function (b) { b.checked = false; });
     }

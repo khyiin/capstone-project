@@ -1,0 +1,24 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon, badge %}
+{% block title %}{{ announcement.title }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Announcement{% endblock %}
+{% block page_title %}{{ announcement.title }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ announcement.category_label }}{% if announcement.listing %} · {{ announcement.listing.name }}{% endif %}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('seeker.announcements') }}">{{ icon('arrow-left', 'icon icon-sm') }} All announcements</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <div class="row wrap" style="gap:.4rem;margin-bottom:.75rem">
+      {{ badge(announcement.category_label, 'muted') }}
+      {% if announcement.listing %}<span class="muted" style="font-size:.82rem">{{ icon('building-2', 'icon icon-sm') }} {{ announcement.listing.name }}{% if announcement.room %} · Room {{ announcement.room.room_number }}{% endif %}</span>{% endif %}
+      <span class="muted" style="font-size:.78rem">{{ icon('clock', 'icon icon-sm') }} {{ announcement.created_at | human_date }}</span>
+    </div>
+    <div style="white-space:pre-wrap;line-height:1.6">{{ announcement.body }}</div>
+  </div>
+</div>
+
+<div class="notice mt-2">{{ icon('info') }} This notice was delivered to you because you are an active tenant it applies to.</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "layouts/seeker.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Announcements - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Announcements{% endblock %}
+{% block page_title %}Announcements{% endblock %}
+{% block page_sub %}<p class="sub">Notices from your landlord and property staff that concern you.</p>{% endblock %}
+{% block page_actions %}
+  {% if unread_count %}
+  <form method="post" action="{{ url_for('seeker.announcements_read_all') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline" type="submit">{{ icon('check-check', 'icon icon-sm') }} Mark all as read</button>
+  </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% if links %}
+<div class="card">
+  <div class="card-header"><h3>{{ icon('megaphone', 'icon') }} Your notices</h3><span class="badge badge-outline">{{ unread_count }} unread</span></div>
+  <ul class="list-rows" style="padding:0 1.15rem">
+    {% for link in links %}
+    {% set a = link.announcement %}
+    <li>
+      <span class="stat-icon">{{ icon('megaphone') }}</span>
+      <div class="grow">
+        <div class="row-between wrap" style="gap:.4rem">
+          <a class="strong" href="{{ url_for('seeker.announcement_detail', announcement_id=a.id) }}">{{ a.title }}</a>
+          {% if not link.is_read %}{{ badge('New', 'info') }}{% endif %}
+        </div>
+        <div class="row wrap" style="gap:.4rem">
+          {{ badge(a.category_label, 'muted') }}
+          {% if a.listing %}<span class="muted" style="font-size:.78rem">{{ icon('building-2', 'icon icon-sm') }} {{ a.listing.name }}</span>{% endif %}
+          <span class="muted" style="font-size:.74rem">{{ a.created_at | human_date }}</span>
+        </div>
+        <div class="muted" style="font-size:.86rem">{{ a.body | truncate(140) }}</div>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('seeker.announcement_detail', announcement_id=a.id) }}">{{ icon('eye', 'icon icon-sm') }} Open</a>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% else %}
+{{ empty_state('No announcements', 'Notices your landlord or property staff send to you will appear here.', 'megaphone') }}
+{% endif %}
+{% endblock %}

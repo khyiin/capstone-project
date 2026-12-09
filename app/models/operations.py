@@ -22,12 +22,21 @@ class Announcement(TimestampMixin, db.Model):
     body = db.Column(db.Text, nullable=False)
     category = db.Column(db.Enum(*C.ANNOUNCEMENT_CATEGORIES, name="announcement_category"), nullable=False, default="general")
     visibility = db.Column(db.Enum(*C.ANNOUNCEMENT_VISIBILITIES, name="announcement_visibility"), nullable=False, default=C.ANNOUNCEMENT_PUBLISHED, index=True)
+    # Target audience: all active tenants of the property, the tenants of one
+    # room, or an explicitly chosen set of tenants.
+    audience = db.Column(db.String(20), nullable=False, default=C.ANNOUNCEMENT_AUDIENCE_ALL)
+    room_id = db.Column(db.Integer, db.ForeignKey("rooms.id", ondelete="SET NULL"), index=True)
     approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     published_at = db.Column(db.DateTime)
 
     listing = db.relationship("Property", backref=db.backref("announcements", lazy="dynamic"))
+    room = db.relationship("Room")
     owner = db.relationship("User", foreign_keys=[owner_id])
     author = db.relationship("User", foreign_keys=[author_id])
+    recipients = db.relationship(
+        "AnnouncementRecipient", back_populates="announcement",
+        cascade="all, delete-orphan", order_by="AnnouncementRecipient.created_at",
+    )
 
     @property
     def category_label(self) -> str:
@@ -36,6 +45,43 @@ class Announcement(TimestampMixin, db.Model):
     @property
     def visibility_label(self) -> str:
         return C.ANNOUNCEMENT_VISIBILITY_LABELS.get(self.visibility, self.visibility)
+
+    @property
+    def audience_label(self) -> str:
+        return C.ANNOUNCEMENT_AUDIENCE_LABELS.get(self.audience, self.audience)
+
+    @property
+    def recipient_count(self) -> int:
+        return len(self.recipients)
+
+    @property
+    def read_count(self) -> int:
+        return sum(1 for r in self.recipients if r.read_at is not None)
+
+
+class AnnouncementRecipient(db.Model):
+    """Links an announcement to one tenant and tracks whether they read it.
+
+    This is what makes announcements targeted: a tenant only sees the
+    announcements a row here points at, and the owner can see exactly who has
+    opened each notice.
+    """
+
+    __tablename__ = "announcement_recipients"
+    __table_args__ = (db.UniqueConstraint("announcement_id", "tenant_id", name="uq_announcement_tenant"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    announcement_id = db.Column(db.Integer, db.ForeignKey("announcements.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    read_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    announcement = db.relationship("Announcement", back_populates="recipients")
+    tenant = db.relationship("User", backref=db.backref("announcement_links", lazy="dynamic", cascade="all, delete-orphan"))
+
+    @property
+    def is_read(self) -> bool:
+        return self.read_at is not None
 
 
 class MaintenanceRequest(TimestampMixin, db.Model):

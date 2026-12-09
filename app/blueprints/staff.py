@@ -34,14 +34,17 @@ from flask_login import current_user
 from .. import constants as C
 from ..extensions import db
 from ..forms import (
+    ExpenseForm,
     PasswordChangeForm,
     ProfileForm,
     ViewingDecisionForm,
 )
 from ..models import (
     ActivityLog,
+    Expense,
     Message,
     Notification,
+    OperatingBudget,
     Payment,
     Property,
     PropertyStaff,
@@ -55,6 +58,7 @@ from ..models import (
     ViewingAppointment,
 )
 from ..security import staff_required
+from ..services import analytics
 from ..services.audit import notify, notify_many, record_activity
 from ..services.pagination import paginate
 from ..services.viewings import send_due_viewing_reminders
@@ -991,6 +995,95 @@ def payment_report(payment_id):
     db.session.commit()
     flash("Payment concern reported to the owner.", "success")
     return redirect(url_for("staff.payment_detail", payment_id=payment.id))
+
+
+# ---------------------------------------------------------------------------
+# Expenses (recorded by permitted staff against assigned properties)
+# ---------------------------------------------------------------------------
+def _expense_form(form: ExpenseForm) -> ExpenseForm:
+    form.property_id.choices = [(p.id, p.name) for p in _properties()]
+    return form
+
+
+@staff_bp.route("/expenses")
+@staff_required
+def expenses():
+    if not _can("can_manage_expenses"):
+        abort(403)
+    prop_ids = _property_ids()
+    month = (request.args.get("month") or date.today().strftime("%Y-%m")).strip()
+    try:
+        start, end = analytics.month_bounds(month)
+    except ValueError:
+        month = date.today().strftime("%Y-%m")
+        start, end = analytics.month_bounds(month)
+
+    items = (
+        Expense.query.filter(
+            Expense.property_id.in_(prop_ids or [0]),
+            Expense.expense_date >= start,
+            Expense.expense_date <= end,
+        )
+        .order_by(Expense.expense_date.desc(), Expense.id.desc())
+        .all()
+    )
+    budget_rows = analytics.budget_status(prop_ids, month)
+    return render_template(
+        "staff/expenses.html",
+        expenses=items,
+        total=sum(float(e.amount or 0) for e in items),
+        budget_rows=budget_rows,
+        month=month,
+        form=_expense_form(ExpenseForm()),
+        category_labels=C.EXPENSE_CATEGORY_LABELS,
+    )
+
+
+@staff_bp.route("/expenses/new", methods=["POST"])
+@staff_required
+def expense_create():
+    if not _can("can_manage_expenses"):
+        abort(403)
+    form = _expense_form(ExpenseForm())
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(url_for("staff.expenses"))
+
+    prop = db.session.get(Property, form.property_id.data)
+    if prop is None or prop.id not in _property_ids():
+        abort(404)
+
+    expense = Expense(
+        property_id=prop.id,
+        owner_id=prop.owner_id,
+        recorded_by_id=current_user.id,
+        category=form.category.data,
+        amount=form.amount.data or 0,
+        expense_date=form.expense_date.data,
+        description=form.description.data.strip(),
+        notes=(form.notes.data or "").strip() or None,
+    )
+    db.session.add(expense)
+    db.session.flush()
+    record_activity("record_expense", entity_type="expense", entity_id=expense.id,
+                    description=f"Recorded {expense.category_label} expense for {prop.name}.", commit=False)
+    if prop.owner_id:
+        notify(
+            prop.owner_id,
+            "Expense recorded by staff",
+            message=(
+                f"{current_user.short_name} recorded a {expense.category_label} expense of "
+                f"PHP {float(expense.amount):,.2f} for {prop.name}."
+            ),
+            category="finance",
+            link=url_for("owner.expenses", property_id=prop.id),
+            commit=False,
+        )
+    db.session.commit()
+    flash("Expense recorded.", "success")
+    return redirect(url_for("staff.expenses"))
 
 
 # ---------------------------------------------------------------------------

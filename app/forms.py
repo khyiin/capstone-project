@@ -330,10 +330,14 @@ class RoomForm(FlaskForm):
 
 class AnnouncementForm(FlaskForm):
     scope = SelectField("Post to", choices=[], coerce=int, validators=[DataRequired()])
+    audience = SelectField("Audience", choices=list(C.ANNOUNCEMENT_AUDIENCE_LABELS.items()),
+                           validators=[DataRequired()], default=C.ANNOUNCEMENT_AUDIENCE_ALL)
+    room_id = SelectField("Room", coerce=int, choices=[(0, "Any room")], validators=[Optional()])
     title = StringField("Title", validators=[DataRequired(), Length(max=180)])
     category = SelectField("Category", choices=list(C.ANNOUNCEMENT_CATEGORY_LABELS.items()),
                            validators=[DataRequired()], default="general")
     body = TextAreaField("Announcement", validators=[DataRequired(), Length(min=10, max=4000)])
+    publish_at = DateField("Schedule for (optional)", validators=[Optional(), validate_not_past_date])
     publish = BooleanField("Publish immediately", default=True)
 
 
@@ -362,6 +366,26 @@ class BillingForm(FlaskForm):
     period_label = StringField("Billing period label", validators=[DataRequired(), Length(max=40)])
     due_date = DateField("Due date", validators=[DataRequired()])
     amount_due = DecimalField("Amount due", validators=[DataRequired(), NumberRange(min=1)], places=2)
+
+
+class ExpenseForm(FlaskForm):
+    """Record an operating expense against one of the owner's properties."""
+
+    property_id = SelectField("Property", coerce=int, choices=[], validators=[DataRequired()])
+    category = SelectField("Category", choices=list(C.EXPENSE_CATEGORY_LABELS.items()),
+                           validators=[DataRequired()], default=C.EXPENSE_OTHER)
+    amount = DecimalField("Amount", validators=[DataRequired(), NumberRange(min=0.01)], places=2)
+    expense_date = DateField("Expense date", validators=[DataRequired(), validate_not_future_date])
+    description = StringField("Description", validators=[DataRequired(), Length(max=190)])
+    notes = TextAreaField("Notes (optional)", validators=[Optional(), Length(max=1500)])
+
+
+class BudgetForm(FlaskForm):
+    """Set the monthly operating budget for a property."""
+
+    property_id = SelectField("Property", coerce=int, choices=[], validators=[DataRequired()])
+    period = StringField("Budget month (YYYY-MM)", validators=[DataRequired(), Length(min=7, max=7)])
+    amount = DecimalField("Budget amount", validators=[DataRequired(), NumberRange(min=0)], places=2)
 
 
 # ---------------------------------------------------------------------------

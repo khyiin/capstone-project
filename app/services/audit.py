@@ -12,7 +12,7 @@ def record_activity(action: str, *, entity_type: str | None = None, entity_id: i
                     description: str | None = None, user=None, commit: bool = True) -> ActivityLog:
     """Append an entry to the activity log (best-effort, never raises)."""
     actor = user
-    if actor is None and current_user.is_authenticated:
+    if actor is None and has_request_context() and current_user.is_authenticated:
         actor = current_user
 
     entry = ActivityLog(

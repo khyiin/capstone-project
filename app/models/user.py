@@ -132,6 +132,7 @@ class StaffPermission(TimestampMixin, db.Model):
     can_manage_rooms = db.Column(db.Boolean, nullable=False, default=False)
     can_manage_tenants = db.Column(db.Boolean, nullable=False, default=False)
     can_record_payments = db.Column(db.Boolean, nullable=False, default=False)
+    can_manage_expenses = db.Column(db.Boolean, nullable=False, default=False)
     can_manage_maintenance = db.Column(db.Boolean, nullable=False, default=True)
     can_resolve_maintenance = db.Column(db.Boolean, nullable=False, default=False)
     can_publish_announcements = db.Column(db.Boolean, nullable=False, default=False)

@@ -1,0 +1,152 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
+{% block title %}Occupancy &amp; analytics - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Occupancy &amp; analytics{% endblock %}
+{% block page_title %}Occupancy &amp; analytics{% endblock %}
+{% block page_sub %}<p class="sub">Live occupancy, vacancy and rental income computed from actual move-ins and verified payments.</p>{% endblock %}
+
+{% set income_vals = series | map(attribute='income') | list %}
+{% set expense_vals = series | map(attribute='expenses') | list %}
+{% set max_series = (income_vals + expense_vals + [1]) | max %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.analytics_dashboard') }}">
+  <div class="field">
+    <label class="label" for="property_id">Property</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All properties</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="start">From</label>
+    <input class="input" type="date" id="start" name="start" value="{{ start.isoformat() }}">
+  </div>
+  <div class="field">
+    <label class="label" for="end">To</label>
+    <input class="input" type="date" id="end" name="end" value="{{ end.isoformat() }}">
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Apply</button></div>
+</form>
+
+<div class="grid grid-4 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('percent') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ occupancy.occupancy_rate }}%</div><div class="stat-label">Overall occupancy</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('door-closed') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ occupancy.occupied_rooms }}</div><div class="stat-label">Occupied rooms ({{ occupancy.occupied_slots }} slots)</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('door-open') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ occupancy.vacant_rooms }}</div><div class="stat-label">Vacant rooms ({{ occupancy.vacant_slots }} slots)</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('wallet') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ income | peso_short }}</div><div class="stat-label">Rental income collected</div></div>
+  </div>
+</div>
+
+<div class="grid grid-2 mb-3">
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('bar-chart-3', 'icon') }} Income vs expenses (6 months)</h3></div>
+    <div class="card-body">
+      {% if series %}
+      <div class="stack" style="gap:.7rem">
+        {% for point in series %}
+        <div>
+          <div class="row-between"><span class="strong" style="font-size:.82rem">{{ point.label }}</span><span class="muted" style="font-size:.78rem">{{ point.income | peso }}</span></div>
+          <div style="background:var(--surface-2, #eef2f7);border-radius:6px;height:10px;overflow:hidden;margin-top:.2rem">
+            <div style="width: {{ (point.income / max_series * 100) | round(1) }}%;background:#16a34a;height:10px"></div>
+          </div>
+          <div style="background:var(--surface-2, #eef2f7);border-radius:6px;height:10px;overflow:hidden;margin-top:.2rem">
+            <div style="width: {{ (point.expenses / max_series * 100) | round(1) }}%;background:#dc2626;height:10px"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="row wrap mt-2" style="gap:1rem">
+        <span class="chip chip-sm"><span style="display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#16a34a"></span> Collected</span>
+        <span class="chip chip-sm"><span style="display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#dc2626"></span> Expenses</span>
+      </div>
+      {% else %}
+      <p class="muted mb-0">No financial activity in this range.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('trophy', 'icon') }} Occupancy leaders</h3></div>
+    <div class="card-body">
+      {% if best %}
+      <div class="notice mb-2">{{ icon('arrow-up-circle') }} <span class="grow"><span class="strong">{{ best.property.name }}</span> leads with {{ best.occupancy_rate }}% occupancy.</span></div>
+      {% endif %}
+      {% if worst %}
+      <div class="notice notice-warning">{{ icon('arrow-down-circle') }} <span class="grow"><span class="strong">{{ worst.property.name }}</span> trails with {{ worst.occupancy_rate }}% occupancy.</span></div>
+      {% endif %}
+      {% if not best %}<p class="muted mb-0">Add properties and rooms to start tracking occupancy.</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3>{{ icon('building-2', 'icon') }} Occupancy by property</h3></div>
+  {% if performance %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Property</th><th class="num">Occupied</th><th class="num">Vacant</th><th class="num">Capacity</th><th class="num">Occupancy</th><th class="num">Income</th><th class="num">Expenses</th></tr></thead>
+      <tbody>
+        {% for row in performance %}
+        <tr>
+          <td><a class="strong" href="{{ url_for('owner.analytics_dashboard', property_id=row.property.id, start=start.isoformat(), end=end.isoformat()) }}">{{ row.property.name }}</a></td>
+          <td class="num">{{ row.occupancy.occupied_slots }}</td>
+          <td class="num">{{ row.occupancy.vacant_slots }}</td>
+          <td class="num">{{ row.occupancy.capacity }}</td>
+          <td class="num">{{ row.occupancy_rate }}%</td>
+          <td class="num">{{ row.income | peso }}</td>
+          <td class="num">{{ row.expenses | peso }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('No properties to analyse', 'Create a listing with rooms to see occupancy analytics.', 'building-2') }}
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3>{{ icon('search', 'icon') }} Vacancy watchlist</h3>
+    <span class="badge badge-warning">{{ flagged | length }} flagged</span>
+  </div>
+  {% if vacancy %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Room</th><th>Property</th><th class="num">Vacant slots</th><th class="num">Turnovers</th><th class="num">Days vacant</th><th>Flag</th></tr></thead>
+      <tbody>
+        {% for row in vacancy %}
+        <tr>
+          <td class="strong">{{ row.room.display_name }}</td>
+          <td>{{ row.property.name }}</td>
+          <td class="num">{{ row.vacant_slots }}/{{ row.capacity }}</td>
+          <td class="num">{{ row.turnover }}</td>
+          <td class="num">{{ row.days_vacant }}</td>
+          <td>
+            {% if row.long_vacant %}{{ badge('Long vacant', 'warning') }}{% endif %}
+            {% if row.frequent %}{{ badge('High turnover', 'danger') }}{% endif %}
+            {% if not row.flagged %}{{ badge('Healthy', 'success') }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('No rooms yet', 'Room vacancy signals appear once you add rooms.', 'door-open') }}
+  {% endif %}
+</div>
+{% endblock %}

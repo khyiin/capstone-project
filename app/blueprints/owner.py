@@ -32,7 +32,10 @@ from werkzeug.utils import secure_filename
 from .. import constants as C
 from ..extensions import db
 from ..forms import (
+    AnnouncementForm,
     BillingForm,
+    BudgetForm,
+    ExpenseForm,
     ExtensionDecisionForm,
     PasswordChangeForm,
     ProfileForm,
@@ -44,8 +47,12 @@ from ..forms import (
 from ..models import (
     ActivityLog,
     Amenity,
+    Announcement,
+    AnnouncementRecipient,
+    Expense,
     Message,
     Notification,
+    OperatingBudget,
     Payment,
     Property,
     PropertyAmenity,
@@ -63,9 +70,11 @@ from ..models import (
     ViewingAppointment,
 )
 from ..security import owner_required
+from ..services import analytics
 from ..services.audit import notify, notify_many, record_activity
 from ..services.automation import broadcast_listing, broadcast_room_available
 from ..services.pagination import paginate
+from ..services.reminders import run_payment_jobs
 from ..services.viewings import send_due_viewing_reminders
 
 owner_bp = Blueprint("owner", __name__, url_prefix="/owner")
@@ -1382,6 +1391,7 @@ CAPABILITY_FLAGS = (
     ("can_manage_rooms", "Manage rooms and availability"),
     ("can_manage_tenants", "Manage tenant records"),
     ("can_record_payments", "View payment records"),
+    ("can_manage_expenses", "Record operating expenses"),
 )
 
 
@@ -1581,3 +1591,482 @@ def change_password():
             for message in errors:
                 flash(message, "error")
     return redirect(url_for("owner.profile"))
+
+
+# ---------------------------------------------------------------------------
+# Landlord management suite: analytics, collections, expenses, announcements
+# ---------------------------------------------------------------------------
+def _filter_range() -> tuple[date, date]:
+    """Optional ``start`` / ``end`` query filters, normalised to a real range."""
+    start = analytics._as_date(request.args.get("start"))
+    end = analytics._as_date(request.args.get("end"))
+    return analytics.resolve_range(start, end)
+
+
+def _scoped_properties() -> tuple[list[Property], int]:
+    """The owner's properties for the active filter, plus the chosen property id."""
+    property_id = _to_int(request.args.get("property_id")) or 0
+    props = _properties()
+    if property_id:
+        _owned_property(property_id)
+        props = [p for p in props if p.id == property_id]
+    return props, property_id
+
+
+def _prop_choices(props: list[Property] | None = None) -> list[tuple[int, str]]:
+    props = props if props is not None else _properties()
+    return [(p.id, p.name) for p in props]
+
+
+def _unique_users(users) -> list[User]:
+    seen: set[int] = set()
+    out: list[User] = []
+    for user in users:
+        if user and user.id not in seen:
+            seen.add(user.id)
+            out.append(user)
+    return out
+
+
+def _tenant_roster() -> list[dict]:
+    """Every current tenant (moved-in or reserved) with the room they hold."""
+    rows: list[dict] = []
+    seen: set[int] = set()
+    for prop in _properties():
+        occupants = (
+            RoomOccupant.query.join(Room)
+            .filter(
+                Room.property_id == prop.id,
+                RoomOccupant.status.in_([C.OCCUPANT_ACTIVE, C.OCCUPANT_RESERVED]),
+            )
+            .all()
+        )
+        for occ in occupants:
+            if occ.tenant_id in seen:
+                continue
+            seen.add(occ.tenant_id)
+            rows.append({"tenant": occ.tenant, "property": prop, "room": occ.room, "status": occ.status})
+    rows.sort(key=lambda r: ((r["tenant"].first_name or ""), (r["tenant"].last_name or "")))
+    return rows
+
+
+# --- Feature 1: occupancy & vacancy analytics ------------------------------
+@owner_bp.route("/analytics")
+@owner_required
+def analytics_dashboard():
+    props, property_id = _scoped_properties()
+    start, end = _filter_range()
+    ids = [p.id for p in props]
+
+    occupancy = analytics.occupancy_snapshot(props)
+    income = analytics.collected_income(ids, start, end)
+    performance = sorted(
+        (analytics.property_performance(p, start, end) for p in props),
+        key=lambda r: r["occupancy_rate"],
+        reverse=True,
+    )
+    vacancy = analytics.room_vacancy_analysis(props)
+    flagged = [row for row in vacancy if row["flagged"]]
+    series = analytics.month_series(ids, months=6, end_period=end.strftime("%Y-%m"))
+
+    return render_template(
+        "owner/analytics.html",
+        occupancy=occupancy,
+        income=income,
+        series=series,
+        properties=_properties(),
+        property_id=property_id,
+        start=start,
+        end=end,
+        performance=performance,
+        vacancy=vacancy[:20],
+        flagged=flagged,
+        best=performance[0] if performance else None,
+        worst=performance[-1] if len(performance) > 1 else None,
+    )
+
+
+# --- Feature 5: property performance comparison ----------------------------
+@owner_bp.route("/analytics/performance")
+@owner_required
+def performance():
+    props, property_id = _scoped_properties()
+    start, end = _filter_range()
+    summary = analytics.comparison_summary(props, start, end)
+    return render_template(
+        "owner/performance.html",
+        summary=summary,
+        properties=_properties(),
+        property_id=property_id,
+        start=start,
+        end=end,
+    )
+
+
+# --- Feature 2: collections & automated reminders --------------------------
+@owner_bp.route("/collections")
+@owner_required
+def collections():
+    props, property_id = _scoped_properties()
+    ids = [p.id for p in props]
+
+    period = (request.args.get("period") or analytics.current_period()).strip()
+    try:
+        analytics.month_bounds(period)
+    except ValueError:
+        period = analytics.current_period()
+
+    q = Payment.query.filter(Payment.property_id.in_(ids or [0]))
+    if property_id:
+        q = q.filter(Payment.property_id == property_id)
+    payments = q.order_by(Payment.due_date.asc()).all()
+
+    today = date.today()
+    horizon = today + timedelta(days=C.PAYMENT_REMINDER_DAYS)
+    buckets: dict[str, list[Payment]] = {"upcoming": [], "paid": [], "pending": [], "overdue": []}
+    for payment in payments:
+        if payment.is_settled:
+            buckets["paid"].append(payment)
+        elif payment.is_overdue:
+            buckets["overdue"].append(payment)
+        elif payment.due_date <= horizon:
+            buckets["upcoming"].append(payment)
+        else:
+            buckets["pending"].append(payment)
+
+    return render_template(
+        "owner/collections.html",
+        buckets=buckets,
+        summary=analytics.monthly_collections(ids, period),
+        trend=analytics.collections_series(ids, months=6, end_period=period),
+        period=period,
+        reminder_days=C.PAYMENT_REMINDER_DAYS,
+        properties=_properties(),
+        property_id=property_id,
+    )
+
+
+@owner_bp.route("/collections/run-reminders", methods=["POST"])
+@owner_required
+def run_reminders():
+    """Manually run the same scheduled reminder job, scoped to this owner."""
+    result = run_payment_jobs(property_ids=_property_ids())
+    flash(
+        f"Reminder job finished — {result['reminders']} due reminder(s) and "
+        f"{result['overdue']} overdue alert(s) sent.",
+        "success",
+    )
+    return redirect(url_for("owner.collections"))
+
+
+# --- Feature 4: expenses & budgets -----------------------------------------
+def _owned_expense(expense_id: int) -> Expense:
+    expense = db.session.get(Expense, expense_id)
+    if expense is None or expense.property_id not in (_property_ids() or [0]):
+        abort(404)
+    return expense
+
+
+def _expense_form(form: ExpenseForm) -> ExpenseForm:
+    form.property_id.choices = _prop_choices()
+    return form
+
+
+@owner_bp.route("/expenses")
+@owner_required
+def expenses():
+    props, property_id = _scoped_properties()
+    ids = [p.id for p in props]
+    start, end = _filter_range()
+    category = (request.args.get("category") or "").strip()
+
+    q = Expense.query.filter(Expense.property_id.in_(ids or [0]))
+    if property_id:
+        q = q.filter(Expense.property_id == property_id)
+    if category in C.EXPENSE_CATEGORIES:
+        q = q.filter(Expense.category == category)
+    items = (
+        q.filter(Expense.expense_date >= start, Expense.expense_date <= end)
+        .order_by(Expense.expense_date.desc(), Expense.id.desc())
+        .all()
+    )
+
+    totals = {key: 0.0 for key in C.EXPENSE_CATEGORIES}
+    for expense in items:
+        totals[expense.category] = totals.get(expense.category, 0.0) + float(expense.amount or 0)
+
+    create_form = _expense_form(ExpenseForm())
+    budget_form = BudgetForm()
+    budget_form.property_id.choices = _prop_choices()
+    budget_form.period.data = end.strftime("%Y-%m")
+
+    return render_template(
+        "owner/expenses.html",
+        expenses=items,
+        total=sum(totals.values()),
+        totals=totals,
+        create_form=create_form,
+        budget_form=budget_form,
+        budget_rows=analytics.budget_status(ids, end.strftime("%Y-%m")),
+        properties=_properties(),
+        property_id=property_id,
+        category=category,
+        start=start,
+        end=end,
+        category_labels=C.EXPENSE_CATEGORY_LABELS,
+        category_icons=C.EXPENSE_CATEGORY_ICONS,
+    )
+
+
+@owner_bp.route("/expenses/new", methods=["POST"])
+@owner_required
+def expense_create():
+    form = _expense_form(ExpenseForm())
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(url_for("owner.expenses"))
+
+    prop = _owned_property(form.property_id.data)
+    expense = Expense(
+        property_id=prop.id,
+        owner_id=current_user.id,
+        recorded_by_id=current_user.id,
+        category=form.category.data,
+        amount=form.amount.data or 0,
+        expense_date=form.expense_date.data,
+        description=form.description.data.strip(),
+        notes=(form.notes.data or "").strip() or None,
+    )
+    db.session.add(expense)
+    db.session.flush()
+    record_activity("record_expense", entity_type="expense", entity_id=expense.id,
+                    description=f"Recorded {expense.category_label} expense for {prop.name}.", commit=False)
+    db.session.commit()
+
+    period = expense.expense_date.strftime("%Y-%m")
+    for row in analytics.budget_status([prop.id], period):
+        if row["over"]:
+            notify(
+                current_user.id,
+                "Operating budget reached",
+                message=(
+                    f"{prop.name}: expenses for {period} have reached PHP {row['spent']:,.2f} "
+                    f"against a budget of PHP {row['budget']:,.2f}."
+                ),
+                category="finance",
+                link=url_for("owner.expenses", property_id=prop.id),
+                commit=False,
+            )
+            flash(
+                f"Heads up — expenses for {prop.name} have reached its {period} budget.",
+                "warning",
+            )
+            db.session.commit()
+
+    flash("Expense recorded.", "success")
+    return redirect(url_for("owner.expenses", property_id=prop.id))
+
+
+@owner_bp.route("/expenses/<int:expense_id>/edit", methods=["GET", "POST"])
+@owner_required
+def expense_edit(expense_id):
+    expense = _owned_expense(expense_id)
+    form = _expense_form(ExpenseForm(obj=expense))
+    if form.validate_on_submit():
+        prop = _owned_property(form.property_id.data)
+        expense.property_id = prop.id
+        expense.category = form.category.data
+        expense.amount = form.amount.data or 0
+        expense.expense_date = form.expense_date.data
+        expense.description = form.description.data.strip()
+        expense.notes = (form.notes.data or "").strip() or None
+        record_activity("update_expense", entity_type="expense", entity_id=expense.id,
+                        description=f"Updated an expense for {prop.name}.", commit=False)
+        db.session.commit()
+        flash("Expense updated.", "success")
+        return redirect(url_for("owner.expenses", property_id=expense.property_id))
+    return render_template("owner/expense_edit.html", form=form, expense=expense)
+
+
+@owner_bp.route("/expenses/<int:expense_id>/delete", methods=["POST"])
+@owner_required
+def expense_delete(expense_id):
+    expense = _owned_expense(expense_id)
+    desc = expense.description
+    db.session.delete(expense)
+    record_activity("delete_expense", entity_type="expense", entity_id=expense_id,
+                    description=f"Deleted expense '{desc}'.", commit=False)
+    db.session.commit()
+    flash("Expense deleted.", "info")
+    return redirect(url_for("owner.expenses"))
+
+
+@owner_bp.route("/budgets", methods=["POST"])
+@owner_required
+def budget_set():
+    form = BudgetForm()
+    form.property_id.choices = _prop_choices()
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for message in errors:
+                flash(message, "error")
+        return redirect(url_for("owner.expenses"))
+
+    prop = _owned_property(form.property_id.data)
+    period = (form.period.data or "").strip()
+    try:
+        analytics.month_bounds(period)
+    except ValueError:
+        flash("Budget month must be written as YYYY-MM.", "error")
+        return redirect(url_for("owner.expenses", property_id=prop.id))
+
+    budget = OperatingBudget.query.filter_by(property_id=prop.id, period=period).first()
+    if budget is None:
+        budget = OperatingBudget(property_id=prop.id, owner_id=current_user.id, period=period)
+        db.session.add(budget)
+    budget.amount = form.amount.data or 0
+    record_activity("set_budget", entity_type="property", entity_id=prop.id,
+                    description=f"Set {period} budget to PHP {float(budget.amount):,.2f} for {prop.name}.", commit=False)
+    db.session.commit()
+    flash(f"{period} budget saved for {prop.name}.", "success")
+    return redirect(url_for("owner.expenses", property_id=prop.id))
+
+
+# --- Feature 3: announcement & notice center -------------------------------
+def _announcement_room_choices(props) -> list[tuple[int, str]]:
+    choices: list[tuple[int, str]] = [(0, "Any room")]
+    for prop in props:
+        for room in prop.rooms:
+            choices.append((room.id, f"{prop.name} · Room {room.room_number}"))
+    return choices
+
+
+def _resolve_announcement_recipients(prop, audience, room_id, selected_ids) -> list[User]:
+    if audience == C.ANNOUNCEMENT_AUDIENCE_ROOM and room_id:
+        occupants = RoomOccupant.query.filter(
+            RoomOccupant.room_id == room_id,
+            RoomOccupant.status.in_([C.OCCUPANT_ACTIVE, C.OCCUPANT_RESERVED]),
+        ).all()
+        return _unique_users(o.tenant for o in occupants)
+    if audience == C.ANNOUNCEMENT_AUDIENCE_SELECTED:
+        valid = set(_tenant_ids())
+        chosen = [uid for uid in selected_ids if uid in valid]
+        if not chosen:
+            return []
+        return _unique_users(User.query.filter(User.id.in_(chosen)).all())
+    # Default: every active tenant of the selected property.
+    return _unique_users(_property_tenants(prop))
+
+
+@owner_bp.route("/announcements")
+@owner_required
+def announcements():
+    property_id = _to_int(request.args.get("property_id")) or 0
+    q = Announcement.query.filter(Announcement.owner_id == current_user.id)
+    if property_id:
+        _owned_property(property_id)
+        q = q.filter(Announcement.property_id == property_id)
+    items = q.order_by(Announcement.created_at.desc()).all()
+    return render_template(
+        "owner/announcements.html",
+        announcements=items,
+        properties=_properties(),
+        property_id=property_id,
+    )
+
+
+@owner_bp.route("/announcements/new", methods=["GET", "POST"])
+@owner_required
+def announcement_new():
+    props = _properties()
+    form = AnnouncementForm()
+    form.scope.choices = _prop_choices(props)
+    form.room_id.choices = _announcement_room_choices(props)
+    roster = _tenant_roster()
+
+    if form.validate_on_submit():
+        prop = _owned_property(form.scope.data)
+        audience = form.audience.data
+        room_id = form.room_id.data or None
+        selected_ids = request.form.getlist("tenant_ids", type=int)
+
+        if audience == C.ANNOUNCEMENT_AUDIENCE_ROOM:
+            if not room_id or room_id not in {r.id for r in prop.rooms}:
+                flash("Pick a room that belongs to the selected property.", "error")
+                return render_template("owner/announcement_form.html", form=form, properties=props, roster=roster)
+
+        recipients = _resolve_announcement_recipients(prop, audience, room_id, selected_ids)
+        publish = bool(form.publish.data)
+
+        announcement = Announcement(
+            property_id=prop.id,
+            owner_id=current_user.id,
+            author_id=current_user.id,
+            title=form.title.data.strip(),
+            body=form.body.data.strip(),
+            category=form.category.data,
+            room_id=room_id,
+            audience=audience,
+            visibility=C.ANNOUNCEMENT_PUBLISHED if publish else C.ANNOUNCEMENT_DRAFT,
+            published_at=datetime.utcnow() if publish else None,
+        )
+        db.session.add(announcement)
+        db.session.flush()
+
+        for tenant in recipients:
+            db.session.add(AnnouncementRecipient(announcement_id=announcement.id, tenant_id=tenant.id))
+
+        if publish and recipients:
+            notify_many(
+                [t.id for t in recipients],
+                "New announcement",
+                message=f"{prop.name}: {announcement.title}",
+                category="announcement",
+                link=url_for("seeker.announcements"),
+                commit=False,
+            )
+
+        record_activity(
+            "publish_announcement" if publish else "draft_announcement",
+            entity_type="announcement", entity_id=announcement.id,
+            description=f"{'Published' if publish else 'Drafted'} '{announcement.title}' for {prop.name}.",
+            commit=False,
+        )
+        db.session.commit()
+        flash(
+            f"Announcement {'published' if publish else 'saved as draft'} "
+            f"for {len(recipients)} tenant(s).",
+            "success",
+        )
+        return redirect(url_for("owner.announcement_detail", announcement_id=announcement.id))
+
+    return render_template("owner/announcement_form.html", form=form, properties=props, roster=roster)
+
+
+@owner_bp.route("/announcements/<int:announcement_id>")
+@owner_required
+def announcement_detail(announcement_id):
+    announcement = db.session.get(Announcement, announcement_id)
+    if announcement is None or announcement.owner_id != current_user.id:
+        abort(404)
+    return render_template(
+        "owner/announcement_detail.html",
+        announcement=announcement,
+        recipients=announcement.recipients,
+    )
+
+
+@owner_bp.route("/announcements/<int:announcement_id>/delete", methods=["POST"])
+@owner_required
+def announcement_delete(announcement_id):
+    announcement = db.session.get(Announcement, announcement_id)
+    if announcement is None or announcement.owner_id != current_user.id:
+        abort(404)
+    db.session.delete(announcement)
+    record_activity("delete_announcement", entity_type="announcement", entity_id=announcement_id,
+                    description="Deleted an announcement.", commit=False)
+    db.session.commit()
+    flash("Announcement deleted.", "info")
+    return redirect(url_for("owner.announcements"))

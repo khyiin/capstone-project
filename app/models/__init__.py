@@ -26,10 +26,11 @@ from .tenancy import (
     TenantPreferredDestination,
     TenantPreferredPolicy,
 )
-from .finance import Payment, PaymentTransaction
+from .finance import Expense, OperatingBudget, Payment, PaymentTransaction
 from .operations import (
     ActivityLog,
     Announcement,
+    AnnouncementRecipient,
     MaintenanceRequest,
     MaintenanceUpdate,
     Message,
@@ -67,7 +68,10 @@ __all__ = [
     "Favorite",
     "Payment",
     "PaymentTransaction",
+    "Expense",
+    "OperatingBudget",
     "Announcement",
+    "AnnouncementRecipient",
     "MaintenanceRequest",
     "MaintenanceUpdate",
     "Task",

@@ -1,0 +1,67 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, detail %}
+{% block title %}{{ announcement.title }} - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Announcement{% endblock %}
+{% block page_title %}{{ announcement.title }}{% endblock %}
+{% block page_sub %}<p class="sub">{{ announcement.category_label }} &middot; {{ announcement.listing.name if announcement.listing else 'All properties' }}</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.announcements') }}">{{ icon('arrow-left', 'icon icon-sm') }} All announcements</a>
+  <form method="post" action="{{ url_for('owner.announcement_delete', announcement_id=announcement.id) }}" class="inline" data-confirm="Delete this announcement?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-ghost" type="submit">{{ icon('trash-2', 'icon icon-sm') }} Delete</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="row wrap mb-2" style="gap:.5rem">
+      {% if announcement.visibility == 'published' %}{{ badge('Published', 'success') }}{% else %}{{ badge('Draft', 'muted') }}{% endif %}
+      {{ badge(announcement.category_label, 'outline') }}
+      {{ badge(announcement.audience_label, 'info') }}
+      {% if announcement.room %}{{ badge(announcement.room.display_name, 'muted') }}{% endif %}
+    </div>
+    <div style="white-space:pre-wrap">{{ announcement.body }}</div>
+    <div class="muted mt-2" style="font-size:.8rem">
+      {{ announcement.published_at | human_date if announcement.published_at else 'Not published yet' }}
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('users') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ announcement.recipient_count }}</div><div class="stat-label">Recipients</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('check-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ announcement.read_count }}</div><div class="stat-label">Read</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('mail') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ announcement.recipient_count - announcement.read_count }}</div><div class="stat-label">Unread</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3>{{ icon('list-checks', 'icon') }} Read tracking</h3></div>
+  {% if recipients %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Tenant</th><th>Delivered</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for r in recipients %}
+        <tr>
+          <td class="strong">{{ r.tenant.full_name if r.tenant else 'Former tenant' }}</td>
+          <td>{{ r.created_at | human_date }}</td>
+          <td>{% if r.is_read %}{{ badge('Read ' ~ (r.read_at | human_date), 'success') }}{% else %}{{ badge('Unread', 'warning') }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('No recipients', 'This announcement was not delivered to any tenant.', 'users') }}
+  {% endif %}
+</div>
+{% endblock %}

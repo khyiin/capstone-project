@@ -269,6 +269,9 @@ PAYMENT_STATUS_TONES = {
     PAYMENT_FAILED: "danger",
 }
 
+# How many days before the due date a rent reminder is sent.
+PAYMENT_REMINDER_DAYS = 3
+
 TX_PENDING = "pending"
 TX_PAID = "paid"
 TX_FAILED = "failed"
@@ -374,6 +377,57 @@ ANNOUNCEMENT_VISIBILITY_LABELS = {
     ANNOUNCEMENT_DRAFT: "Draft / pending approval",
     ANNOUNCEMENT_PUBLISHED: "Published",
     ANNOUNCEMENT_ARCHIVED: "Archived",
+}
+
+# Who receives an announcement. ``all`` = every active tenant of a property,
+# ``room`` = tenants whose active occupancy sits in one room, ``selected`` = an
+# explicitly chosen set of tenants.
+ANNOUNCEMENT_AUDIENCE_ALL = "all"
+ANNOUNCEMENT_AUDIENCE_ROOM = "room"
+ANNOUNCEMENT_AUDIENCE_SELECTED = "selected"
+ANNOUNCEMENT_AUDIENCES = (
+    ANNOUNCEMENT_AUDIENCE_ALL,
+    ANNOUNCEMENT_AUDIENCE_ROOM,
+    ANNOUNCEMENT_AUDIENCE_SELECTED,
+)
+ANNOUNCEMENT_AUDIENCE_LABELS = {
+    ANNOUNCEMENT_AUDIENCE_ALL: "All active tenants in a property",
+    ANNOUNCEMENT_AUDIENCE_ROOM: "Tenants of a specific room",
+    ANNOUNCEMENT_AUDIENCE_SELECTED: "Selected tenants",
+}
+
+# ---------------------------------------------------------------------------
+# Operating expenses & monthly budgets
+# ---------------------------------------------------------------------------
+EXPENSE_ELECTRICITY = "electricity"
+EXPENSE_WATER = "water"
+EXPENSE_INTERNET = "internet"
+EXPENSE_CLEANING = "cleaning"
+EXPENSE_REPAIRS = "repairs"
+EXPENSE_OTHER = "other"
+EXPENSE_CATEGORIES = (
+    EXPENSE_ELECTRICITY,
+    EXPENSE_WATER,
+    EXPENSE_INTERNET,
+    EXPENSE_CLEANING,
+    EXPENSE_REPAIRS,
+    EXPENSE_OTHER,
+)
+EXPENSE_CATEGORY_LABELS = {
+    EXPENSE_ELECTRICITY: "Electricity",
+    EXPENSE_WATER: "Water",
+    EXPENSE_INTERNET: "Internet",
+    EXPENSE_CLEANING: "Cleaning",
+    EXPENSE_REPAIRS: "Repairs & maintenance",
+    EXPENSE_OTHER: "Other expense",
+}
+EXPENSE_CATEGORY_ICONS = {
+    EXPENSE_ELECTRICITY: "zap",
+    EXPENSE_WATER: "droplets",
+    EXPENSE_INTERNET: "wifi",
+    EXPENSE_CLEANING: "sparkles",
+    EXPENSE_REPAIRS: "wrench",
+    EXPENSE_OTHER: "receipt",
 }
 
 # ---------------------------------------------------------------------------

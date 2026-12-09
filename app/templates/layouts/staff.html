@@ -11,7 +11,6 @@
   {% if perm and perm.allows('can_view_reservations') %}
   <a class="nav-link {{ 'active' if request.endpoint in ['staff.reservations', 'staff.reservation_detail'] }}" href="{{ url_for('staff.reservations') }}">{{ icon('bookmark-check') }} Reservations</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['staff.viewings', 'staff.viewing_detail'] }}" href="{{ url_for('staff.viewings') }}">{{ icon('calendar-check') }} Viewings</a>
-  <a class="nav-link {{ 'active' if request.endpoint == 'staff.viewing_calendar' }}" href="{{ url_for('staff.viewing_calendar') }}">{{ icon('calendar-days') }} Viewing calendar</a>
   {% endif %}
   {% if perm and (perm.allows('can_manage_rooms') or perm.allows('can_manage_tenants')) %}
   <a class="nav-link {{ 'active' if request.endpoint == 'staff.moveins' }}" href="{{ url_for('staff.moveins') }}">{{ icon('log-in') }} Move-ins &amp; move-outs</a>
@@ -24,6 +23,9 @@
   {% endif %}
   {% if perm and perm.allows('can_record_payments') %}
   <a class="nav-link {{ 'active' if request.endpoint == 'staff.payments' }}" href="{{ url_for('staff.payments') }}">{{ icon('receipt') }} Payments</a>
+  {% endif %}
+  {% if perm and perm.allows('can_manage_expenses') %}
+  <a class="nav-link {{ 'active' if request.endpoint == 'staff.expenses' }}" href="{{ url_for('staff.expenses') }}">{{ icon('wallet') }} Expenses</a>
   {% endif %}
   <a class="nav-link {{ 'active' if request.endpoint == 'staff.messages' }}" href="{{ url_for('staff.messages') }}">{{ icon('mail') }} Messages</a>
 

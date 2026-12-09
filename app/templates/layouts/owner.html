@@ -10,10 +10,16 @@
   <div class="nav-group-label">Operations</div>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.reservations', 'owner.reservation_detail'] }}" href="{{ url_for('owner.reservations') }}">{{ icon('bookmark-check') }} Reservations</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.viewings', 'owner.viewing_detail'] }}" href="{{ url_for('owner.viewings') }}">{{ icon('calendar-check') }} Viewings</a>
-  <a class="nav-link {{ 'active' if request.endpoint == 'owner.viewing_calendar' }}" href="{{ url_for('owner.viewing_calendar') }}">{{ icon('calendar-days') }} Viewing calendar</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.tenants', 'owner.tenant_detail'] }}" href="{{ url_for('owner.tenants') }}">{{ icon('users') }} Tenants</a>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.payments', 'owner.payment_detail'] }}" href="{{ url_for('owner.payments') }}">{{ icon('receipt') }} Payments</a>
   <a class="nav-link {{ 'active' if request.endpoint == 'owner.messages' }}" href="{{ url_for('owner.messages') }}">{{ icon('mail') }} Messages</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['owner.announcements', 'owner.announcement_new', 'owner.announcement_detail'] }}" href="{{ url_for('owner.announcements') }}">{{ icon('megaphone') }} Announcements</a>
+
+  <div class="nav-group-label">Finance</div>
+  <a class="nav-link {{ 'active' if request.endpoint == 'owner.analytics_dashboard' }}" href="{{ url_for('owner.analytics_dashboard') }}">{{ icon('chart-pie') }} Occupancy &amp; analytics</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'owner.collections' }}" href="{{ url_for('owner.collections') }}">{{ icon('bell-ring') }} Collections &amp; reminders</a>
+  <a class="nav-link {{ 'active' if request.endpoint in ['owner.expenses', 'owner.expense_edit'] }}" href="{{ url_for('owner.expenses') }}">{{ icon('wallet') }} Expenses &amp; budgets</a>
+  <a class="nav-link {{ 'active' if request.endpoint == 'owner.performance' }}" href="{{ url_for('owner.performance') }}">{{ icon('trending-up') }} Property performance</a>
 
   <div class="nav-group-label">Team</div>
   <a class="nav-link {{ 'active' if request.endpoint in ['owner.staff', 'owner.staff_form', 'owner.staff_activity'] }}" href="{{ url_for('owner.staff') }}">{{ icon('user-cog') }} Staff &amp; permissions</a>

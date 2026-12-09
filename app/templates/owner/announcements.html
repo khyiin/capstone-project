@@ -1,0 +1,57 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Announcements - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Announcements{% endblock %}
+{% block page_title %}Announcement &amp; notice center{% endblock %}
+{% block page_sub %}<p class="sub">Send one notice to many tenants at once and track who has read it.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn" href="{{ url_for('owner.announcement_new') }}">{{ icon('plus', 'icon icon-sm') }} New announcement</a>
+{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.announcements') }}">
+  <div class="field">
+    <label class="label" for="property_id">Property</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All properties</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Filter</button></div>
+</form>
+
+{% if announcements %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Title</th><th>Property</th><th>Category</th><th>Audience</th><th class="num">Read</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+        {% for a in announcements %}
+        <tr>
+          <td><a class="strong" href="{{ url_for('owner.announcement_detail', announcement_id=a.id) }}">{{ a.title }}</a></td>
+          <td>{{ a.listing.name if a.listing else '-' }}</td>
+          <td>{{ a.category_label }}</td>
+          <td>{{ a.audience_label }}{% if a.room %} &middot; {{ a.room.display_name }}{% endif %}</td>
+          <td class="num">{{ a.read_count }}/{{ a.recipient_count }}</td>
+          <td>
+            {% if a.visibility == 'published' %}{{ badge('Published', 'success') }}{% else %}{{ badge('Draft', 'muted') }}{% endif %}
+          </td>
+          <td class="text-right">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('owner.announcement_detail', announcement_id=a.id) }}">{{ icon('eye', 'icon icon-sm') }} Open</a>
+            <form method="post" action="{{ url_for('owner.announcement_delete', announcement_id=a.id) }}" class="inline" data-confirm="Delete this announcement?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash-2', 'icon icon-sm') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty_state('No announcements yet', 'Create a notice to inform tenants about water interruptions, cleaning, maintenance and house rules.', 'megaphone') }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "layouts/staff.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state, render_field %}
+{% block title %}Expenses - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Expenses{% endblock %}
+{% block page_title %}Expenses{% endblock %}
+{% block page_sub %}<p class="sub">Record operating expenses for the properties assigned to you. Your entries are reported to the owner.</p>{% endblock %}
+
+{% block content %}
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('wallet') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ total | peso_short }}</div><div class="stat-label">Expenses this month</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('list') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ expenses | length }}</div><div class="stat-label">Records this month</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('calendar-days') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ month }}</div><div class="stat-label">Reporting month</div></div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <form class="card-body row wrap" method="get" action="{{ url_for('staff.expenses') }}" style="gap:.75rem;align-items:flex-end">
+    <div class="field grow" style="min-width:200px;margin:0">
+      <label class="label" for="month">Month</label>
+      <input class="input" type="month" id="month" name="month" value="{{ month }}" data-autosubmit>
+    </div>
+    <button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Filter</button>
+  </form>
+</div>
+
+<div class="grid grid-3">
+  <div class="card" style="grid-column:span 2">
+    <div class="card-header"><h3>{{ icon('history', 'icon') }} Expense history</h3><span class="badge badge-outline">{{ expenses | length }}</span></div>
+    {% if expenses %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Date</th><th>Listing</th><th>Category</th><th>Description</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          {% for e in expenses %}
+          <tr>
+            <td>{{ e.expense_date | human_date }}</td>
+            <td>{{ e.listing.name if e.listing else '—' }}</td>
+            <td>{{ badge(e.category_label, 'muted') }}</td>
+            <td>{{ e.description }}</td>
+            <td class="num">{{ e.amount | peso }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    {{ empty_state('No expenses recorded', 'Expenses you record for this month will appear here.', 'wallet') }}
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('plus-circle', 'icon') }} Record an expense</h3></div>
+      <form class="card-body" method="post" action="{{ url_for('staff.expense_create') }}">
+        {{ form.hidden_tag() }}
+        {{ render_field(form.property_id) }}
+        {{ render_field(form.category) }}
+        {{ render_field(form.amount, placeholder='0.00') }}
+        {{ render_field(form.expense_date) }}
+        {{ render_field(form.description, placeholder='e.g. Meralco bill for the common area') }}
+        {{ render_field(form.notes, placeholder='Optional notes', rows=3) }}
+        <button class="btn btn-block" type="submit">{{ icon('check', 'icon icon-sm') }} Save expense</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>{{ icon('target', 'icon') }} Monthly budgets</h3></div>
+      <ul class="list-rows" style="padding:0 1.15rem">
+        {% for row in budget_rows %}
+        <li>
+          <span class="stat-icon">{{ icon('wallet') }}</span>
+          <div class="grow">
+            <div class="row-between wrap" style="gap:.4rem">
+              <span class="strong">{{ row.property.name }}</span>
+              {% if row.over %}{{ badge('Over budget', 'danger') }}{% endif %}
+            </div>
+            {% if row.budget %}
+            <div class="muted" style="font-size:.78rem">{{ row.spent | peso }} of {{ row.budget | peso }} used ({{ row.used_pct }}%)</div>
+            {% else %}
+            <div class="muted" style="font-size:.78rem">{{ row.spent | peso }} spent · no budget set</div>
+            {% endif %}
+          </div>
+        </li>
+        {% else %}
+        <li class="muted">No assigned properties to report.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

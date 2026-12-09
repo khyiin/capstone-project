@@ -562,7 +562,9 @@ html { scroll-behavior: smooth; }
 /* --- Profile menu (role navigation lives here) ---------------------------- */
 .dropdown-menu-wide { min-width: 262px; padding: 0.4rem; }
 .dropdown-head { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.6rem; }
-.dropdown-nav { display: flex; flex-direction: column; gap: 0.05rem; max-height: 66vh; overflow-y: auto; }
+.dropdown-nav { display: flex; flex-direction: column; gap: 0.05rem; max-height: 66vh; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+/* Keep the menu scrollable but hide the visible scrollbar track/thumb. */
+.dropdown-nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .dropdown-nav .nav-link { color: var(--text); padding: 0.5rem 0.6rem; font-size: 0.86rem; border-radius: 6px; }
 .dropdown-nav .nav-link:hover { background: var(--blue-50); color: var(--navy-700); }
 .dropdown-nav .nav-link.active { background: var(--blue-50); color: var(--navy-700); font-weight: 600; }

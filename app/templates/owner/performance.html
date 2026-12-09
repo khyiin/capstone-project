@@ -1,0 +1,103 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Property performance - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Property performance{% endblock %}
+{% block page_title %}Property performance comparison{% endblock %}
+{% block page_sub %}<p class="sub">Which properties earn the most. Net income is <em>estimated</em> as recorded rental income minus recorded operating expenses.</p>{% endblock %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.performance') }}">
+  <div class="field">
+    <label class="label" for="property_id">Property</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All properties</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="start">From</label>
+    <input class="input" type="date" id="start" name="start" value="{{ start.isoformat() }}">
+  </div>
+  <div class="field">
+    <label class="label" for="end">To</label>
+    <input class="input" type="date" id="end" name="end" value="{{ end.isoformat() }}">
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Apply</button></div>
+</form>
+
+<div class="grid grid-3 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('wallet') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.totals.income | peso_short }}</div><div class="stat-label">Recorded rental income</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('receipt') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.totals.expenses | peso_short }}</div><div class="stat-label">Recorded operating expenses</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('trending-up') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.totals.net | peso_short }}</div><div class="stat-label">Estimated net income</div></div>
+  </div>
+</div>
+
+{% if summary.best or summary.worst %}
+<div class="grid grid-2 mb-3">
+  {% if summary.best %}
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('trophy', 'icon') }} Most profitable</h3></div>
+    <div class="card-body">
+      <div class="strong">{{ summary.best.property.name }}</div>
+      <div class="muted" style="font-size:.85rem">Estimated net {{ summary.best.net | peso }} &middot; occupancy {{ summary.best.occupancy_rate }}%</div>
+    </div>
+  </div>
+  {% endif %}
+  {% if summary.worst %}
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('alert-triangle', 'icon') }} Least profitable</h3></div>
+    <div class="card-body">
+      <div class="strong">{{ summary.worst.property.name }}</div>
+      <div class="muted" style="font-size:.85rem">Estimated net {{ summary.worst.net | peso }} &middot; occupancy {{ summary.worst.occupancy_rate }}%</div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <h3>{{ icon('bar-chart-3', 'icon') }} Comparison (ranked by estimated net income)</h3>
+    <span class="badge badge-outline">Estimated</span>
+  </div>
+  {% if summary.ranked %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>#</th><th>Property</th><th class="num">Occupancy</th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Avg. vacancy</th><th class="num">Est. net</th></tr>
+      </thead>
+      <tbody>
+        {% for row in summary.ranked %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><a class="strong" href="{{ url_for('owner.performance', property_id=row.property.id, start=start.isoformat(), end=end.isoformat()) }}">{{ row.property.name }}</a></td>
+          <td class="num">{{ row.occupancy_rate }}%</td>
+          <td class="num">{{ row.income | peso }}</td>
+          <td class="num">{{ row.expenses | peso }}</td>
+          <td class="num">{{ row.avg_vacancy_days }} d</td>
+          <td class="num">
+            {% if row.net >= 0 %}{{ badge(row.net | peso, 'success') }}{% else %}{{ badge(row.net | peso, 'danger') }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-body">
+    <div class="help">Average vacancy duration is an estimate derived from recorded move-in and move-out dates. Only verified payments count as income.</div>
+  </div>
+  {% else %}
+  {{ empty_state('Nothing to compare yet', 'Add properties, tenants and payments to compare performance.', 'bar-chart') }}
+  {% endif %}
+</div>
+{% endblock %}

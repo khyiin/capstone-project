@@ -1,0 +1,84 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, render_field %}
+{% block title %}New announcement - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}New announcement{% endblock %}
+{% block page_title %}Create an announcement{% endblock %}
+{% block page_sub %}<p class="sub">Choose who should receive this notice — every active tenant of a property, the tenants of one room, or a selected set.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.announcements') }}">{{ icon('arrow-left', 'icon icon-sm') }} Back</a>
+{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ url_for('owner.announcement_new') }}">
+  {{ form.hidden_tag() }}
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('megaphone', 'icon') }} Notice</h3></div>
+    <div class="card-body">
+      {{ render_field(form.title, placeholder='e.g. Scheduled water interruption on Saturday') }}
+      {{ render_field(form.category) }}
+      {{ render_field(form.body, placeholder='Write the full announcement tenants will read.', rows=5) }}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('users', 'icon') }} Audience</h3></div>
+    <div class="card-body">
+      {{ render_field(form.scope) }}
+      {{ render_field(form.audience) }}
+
+      <div class="field" id="room-field" hidden>
+        <label class="label" for="{{ form.room_id.id }}">Room</label>
+        {{ form.room_id(class='select') }}
+        <div class="help">Only tenants assigned to this room will receive the notice.</div>
+      </div>
+
+      <div class="field" id="tenant-field" hidden>
+        <label class="label">Selected tenants</label>
+        {% if roster %}
+        <div class="checkbox-grid">
+          {% for row in roster %}
+          <label class="checkbox-row">
+            <input type="checkbox" name="tenant_ids" value="{{ row.tenant.id }}">
+            <span>{{ row.tenant.full_name }} <span class="muted">— {{ row.property.name }}{% if row.room %}, {{ row.room.display_name }}{% endif %}</span></span>
+          </label>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="help">You have no current tenants to select.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('calendar-clock', 'icon') }} Scheduling</h3></div>
+    <div class="card-body">
+      {{ render_field(form.publish_at, help='Optional. Leave blank to publish now.') }}
+      {{ render_field(form.publish, help='Uncheck to save as a draft without notifying tenants.') }}
+    </div>
+  </div>
+
+  <div class="row-between wrap">
+    <a class="btn btn-ghost" href="{{ url_for('owner.announcements') }}">Cancel</a>
+    <button class="btn" type="submit">{{ icon('send', 'icon icon-sm') }} Save announcement</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var audience = document.getElementById("audience");
+    var roomField = document.getElementById("room-field");
+    var tenantField = document.getElementById("tenant-field");
+    if (!audience) return;
+    function sync() {
+      var value = audience.value;
+      roomField.hidden = value !== "room";
+      tenantField.hidden = value !== "selected";
+    }
+    audience.addEventListener("change", sync);
+    sync();
+  })();
+</script>
+{% endblock %}

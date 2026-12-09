@@ -44,6 +44,8 @@ from ..forms import (
 )
 from ..models import (
     Amenity,
+    Announcement,
+    AnnouncementRecipient,
     Destination,
     Favorite,
     Message,
@@ -1460,6 +1462,65 @@ def notification_read(notification_id):
     item.is_read = True
     db.session.commit()
     return redirect(item.link or url_for("seeker.notifications"))
+
+
+# ---------------------------------------------------------------------------
+# Announcements (targeted notices from the owner / staff)
+# ---------------------------------------------------------------------------
+def _announcement_links(only_unread: bool = False):
+    """Recipient rows for the signed-in tenant, newest announcement first.
+
+    A tenant only ever sees announcements an ``AnnouncementRecipient`` row points
+    at, so notices intended for other tenants are never exposed.
+    """
+    query = (
+        AnnouncementRecipient.query
+        .join(Announcement, Announcement.id == AnnouncementRecipient.announcement_id)
+        .filter(
+            AnnouncementRecipient.tenant_id == current_user.id,
+            Announcement.visibility == C.ANNOUNCEMENT_PUBLISHED,
+        )
+    )
+    if only_unread:
+        query = query.filter(AnnouncementRecipient.read_at.is_(None))
+    return query.order_by(Announcement.created_at.desc()).all()
+
+
+@seeker_bp.route("/announcements")
+@seeker_required
+def announcements():
+    links = _announcement_links()
+    return render_template(
+        "seeker/announcements.html",
+        links=links,
+        unread_count=sum(1 for link in links if not link.is_read),
+    )
+
+
+@seeker_bp.route("/announcements/<int:announcement_id>")
+@seeker_required
+def announcement_detail(announcement_id):
+    link = AnnouncementRecipient.query.filter_by(
+        announcement_id=announcement_id, tenant_id=current_user.id
+    ).first()
+    announcement = db.session.get(Announcement, announcement_id)
+    if link is None or announcement is None or announcement.visibility != C.ANNOUNCEMENT_PUBLISHED:
+        abort(404)
+    if link.read_at is None:
+        link.read_at = datetime.utcnow()
+        db.session.commit()
+    return render_template("seeker/announcement_detail.html", announcement=announcement, link=link)
+
+
+@seeker_bp.route("/announcements/read-all", methods=["POST"])
+@seeker_required
+def announcements_read_all():
+    now = datetime.utcnow()
+    for link in _announcement_links(only_unread=True):
+        link.read_at = now
+    db.session.commit()
+    flash("All announcements marked as read.", "success")
+    return redirect(url_for("seeker.announcements"))
 
 
 # ---------------------------------------------------------------------------

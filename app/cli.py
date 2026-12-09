@@ -15,6 +15,7 @@ from flask import Flask
 from flask.cli import with_appcontext
 
 from .extensions import db
+from . import constants as C
 
 # Tables that hold reference/master data and are never wiped by ``empty-db``.
 REFERENCE_TABLES = {"amenities", "destinations"}
@@ -32,7 +33,9 @@ def register_cli(app: Flask) -> None:
     app.cli.add_command(upgrade_staff_schema)
     app.cli.add_command(upgrade_viewing_tenancy_schema)
     app.cli.add_command(upgrade_tenancy_extension_schema)
+    app.cli.add_command(upgrade_landlord_features_schema)
     app.cli.add_command(send_viewing_reminders_cmd)
+    app.cli.add_command(send_payment_reminders_cmd)
     app.cli.add_command(mysql_schema)
 
 
@@ -373,6 +376,64 @@ def upgrade_tenancy_extension_schema() -> None:
         click.echo("tenancy_extensions already exists; nothing to do.")
 
 
+@click.command("upgrade-landlord-features-schema")
+@with_appcontext
+def upgrade_landlord_features_schema() -> None:
+    """Add the tables and columns behind the landlord analytics features.
+
+    Creates the ``expenses``, ``operating_budgets`` and
+    ``announcement_recipients`` tables, plus the reminder-guard flags on
+    ``payments`` (``reminder_sent``, ``overdue_alert_sent``), the
+    ``can_manage_expenses`` capability on ``staff_permissions`` and the
+    audience columns on ``announcements``. Only missing tables/columns are
+    added; every existing table and record is left untouched, so live data is
+    preserved. Safe to run repeatedly.
+    """
+    from sqlalchemy import inspect, text
+
+    from . import models  # noqa: F401
+
+    before = set(inspect(db.engine).get_table_names())
+    db.create_all()
+    after = set(inspect(db.engine).get_table_names())
+    created = sorted(after - before)
+
+    additions = {
+        "payments": {
+            "reminder_sent": "BOOLEAN NOT NULL DEFAULT 0",
+            "overdue_alert_sent": "BOOLEAN NOT NULL DEFAULT 0",
+        },
+        "staff_permissions": {
+            "can_manage_expenses": "BOOLEAN NOT NULL DEFAULT 0",
+        },
+        "announcements": {
+            "audience": "VARCHAR(20) NOT NULL DEFAULT 'all'",
+            "room_id": "INTEGER",
+        },
+    }
+    dialect = db.engine.dialect.identifier_preparer
+    inspector = inspect(db.engine)
+    table_names = set(inspector.get_table_names())
+    added = 0
+    with db.engine.begin() as connection:
+        for table, columns in additions.items():
+            if table not in table_names:
+                continue
+            existing = {column["name"] for column in inspector.get_columns(table)}
+            for name, definition in columns.items():
+                if name in existing:
+                    continue
+                connection.execute(text(
+                    f"ALTER TABLE {dialect.quote(table)} "
+                    f"ADD COLUMN {dialect.quote(name)} {definition}"
+                ))
+                added += 1
+
+    if created:
+        click.echo("Created table(s): " + ", ".join(created) + ".")
+    click.echo(f"Added {added} schema column(s). Existing records were not changed.")
+
+
 @click.command("send-viewing-reminders")
 @click.option("--days", default=1, show_default=True, help="Remind viewings happening within this many days.")
 @with_appcontext
@@ -386,6 +447,27 @@ def send_viewing_reminders_cmd(days: int) -> None:
 
     sent = send_due_viewing_reminders(within_days=days)
     click.echo(f"Sent reminders for {sent} upcoming viewing appointment(s).")
+
+
+@click.command("send-payment-reminders")
+@click.option("--days", default=C.PAYMENT_REMINDER_DAYS, show_default=True,
+              help="Remind tenants whose rent falls due within this many days.")
+@with_appcontext
+def send_payment_reminders_cmd(days: int) -> None:
+    """Send rent-due reminders and overdue alerts for tenant payments.
+
+    Safe to run from cron: each billing record is reminded at most once for a
+    due date (tracked by ``Payment.reminder_sent``) and alerted at most once
+    when overdue (``Payment.overdue_alert_sent``). This job never marks a
+    payment as paid -- status only changes through verified transactions.
+    """
+    from .services.reminders import run_payment_jobs
+
+    result = run_payment_jobs(within_days=days)
+    click.echo(
+        f"Sent {result['reminders']} upcoming-rent reminder(s) and "
+        f"{result['overdue']} overdue alert(s)."
+    )
 
 
 @click.command("mysql-schema")

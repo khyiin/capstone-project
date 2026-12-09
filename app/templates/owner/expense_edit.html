@@ -1,0 +1,30 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, render_field %}
+{% block title %}Edit expense - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Edit expense{% endblock %}
+{% block page_title %}Edit expense{% endblock %}
+{% block page_sub %}<p class="sub">Update a recorded operating expense. Financial reports recalculate automatically.</p>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline" href="{{ url_for('owner.expenses', property_id=expense.property_id) }}">{{ icon('arrow-left', 'icon icon-sm') }} Back to expenses</a>
+{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ url_for('owner.expense_edit', expense_id=expense.id) }}">
+  {{ form.hidden_tag() }}
+  <div class="card mb-3">
+    <div class="card-header"><h3>{{ icon('receipt', 'icon') }} Expense details</h3></div>
+    <div class="card-body">
+      {{ render_field(form.property_id) }}
+      {{ render_field(form.category) }}
+      {{ render_field(form.amount, placeholder='0.00', min_value=0) }}
+      {{ render_field(form.expense_date) }}
+      {{ render_field(form.description) }}
+      {{ render_field(form.notes, placeholder='Optional details', rows=3) }}
+    </div>
+  </div>
+  <div class="row-between wrap">
+    <a class="btn btn-ghost" href="{{ url_for('owner.expenses', property_id=expense.property_id) }}">Cancel</a>
+    <button class="btn" type="submit">{{ icon('save', 'icon icon-sm') }} Save changes</button>
+  </div>
+</form>
+{% endblock %}

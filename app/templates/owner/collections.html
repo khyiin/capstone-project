@@ -1,0 +1,187 @@
+{% extends "layouts/owner.html" %}
+{% from "partials/macros.html" import icon, badge, empty_state %}
+{% block title %}Collections &amp; reminders - {{ APP_NAME }}{% endblock %}
+{% block topbar_title %}Collections &amp; reminders{% endblock %}
+{% block page_title %}Collections &amp; reminders{% endblock %}
+{% block page_sub %}<p class="sub">Rent collections at a glance.</p>{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block page_actions %}
+<form method="post" action="{{ url_for('owner.run_reminders') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn" type="submit">{{ icon('bell-ring', 'icon icon-sm') }} Run reminders now</button>
+</form>
+{% endblock %}
+
+{% macro payment_table(items) %}
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Tenant</th><th>Property / room</th><th>Period</th><th>Due</th><th class="num">Amount</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for p in items %}
+      <tr>
+        <td><a class="strong" href="{{ url_for('owner.payment_detail', payment_id=p.id) }}">{{ p.tenant.short_name if p.tenant else 'Tenant' }}</a></td>
+        <td>{{ p.listing.name if p.listing else '-' }}{% if p.agreement and p.agreement.room %} &middot; {{ p.agreement.room.display_name }}{% endif %}</td>
+        <td>{{ p.period_label or p.billing_period }}</td>
+        <td>{{ p.due_date | human_date }}</td>
+        <td class="num">{{ p.amount_due | peso }}</td>
+        <td class="num">{{ p.balance | peso }}</td>
+        <td>{{ badge(p.status_label, p.status_tone) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% block content %}
+<form class="field-inline mb-3" method="get" action="{{ url_for('owner.collections') }}">
+  <div class="field">
+    <label class="label" for="property_id">Property</label>
+    <select class="select" id="property_id" name="property_id" data-autosubmit>
+      <option value="0">All properties</option>
+      {% for prop in properties %}
+      <option value="{{ prop.id }}" {{ 'selected' if property_id == prop.id }}>{{ prop.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="label" for="period">Billing month</label>
+    <input class="input" type="month" id="period" name="period" value="{{ period }}">
+  </div>
+  <div class="field"><button class="btn btn-outline" type="submit">{{ icon('filter', 'icon icon-sm') }} Apply</button></div>
+</form>
+
+{# ── Summary cards ─────────────────────────────────────────────────────── #}
+<div class="grid grid-4 mb-3">
+  <div class="stat">
+    <span class="stat-icon">{{ icon('file-text') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.billed | peso_short }}</div><div class="stat-label">Total billed &middot; {{ period }}</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('check-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.collected | peso_short }}</div><div class="stat-label">Paid</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('clock') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.outstanding | peso_short }}</div><div class="stat-label">Unpaid</div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">{{ icon('alert-circle') }}</span>
+    <div class="stat-body"><div class="stat-value">{{ summary.overdue | peso_short }}</div><div class="stat-label">Overdue</div></div>
+  </div>
+</div>
+
+{# ── Collection rate indicator ─────────────────────────────────────────── #}
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="row-between mb-1">
+      <span class="strong">Collection rate</span>
+      <span class="strong">{{ summary.collection_rate }}%</span>
+    </div>
+    <div class="progress progress-lg {{ 'progress-success' if summary.collection_rate >= 80 else ('progress-warning' if summary.collection_rate >= 50 else 'progress-danger') }}">
+      <span style="width: {{ summary.collection_rate }}%"></span>
+    </div>
+    <div class="row-between mt-1">
+      <span class="muted" style="font-size:.78rem">{{ summary.collected | peso }} collected</span>
+      <span class="muted" style="font-size:.78rem">{{ summary.outstanding | peso }} of {{ summary.billed | peso }} billed</span>
+    </div>
+  </div>
+</div>
+
+{# ── Charts ────────────────────────────────────────────────────────────── #}
+<div class="grid grid-2 mb-3">
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('trending-up', 'icon') }} Payment trend</h3></div>
+    <div class="card-body">
+      <div style="position:relative;height:230px"><canvas id="collTrend"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3>{{ icon('pie-chart', 'icon') }} {{ period }} breakdown</h3></div>
+    <div class="card-body">
+      <div style="position:relative;height:230px"><canvas id="collBreakdown"></canvas></div>
+    </div>
+  </div>
+</div>
+
+{# ── Payment lists (tabbed) ────────────────────────────────────────────── #}
+<div class="card" data-tabs>
+  <div class="tabs" style="padding:0 1rem">
+    <a class="tab active" data-tab="overdue" href="#">{{ icon('alarm-clock', 'icon icon-sm') }} Overdue <span class="badge badge-danger">{{ buckets.overdue | length }}</span></a>
+    <a class="tab" data-tab="upcoming" href="#">{{ icon('bell-ring', 'icon icon-sm') }} Upcoming <span class="badge badge-warning">{{ buckets.upcoming | length }}</span></a>
+    <a class="tab" data-tab="pending" href="#">{{ icon('calendar', 'icon icon-sm') }} Pending <span class="badge badge-outline">{{ buckets.pending | length }}</span></a>
+    <a class="tab" data-tab="paid" href="#">{{ icon('check-circle', 'icon icon-sm') }} Paid <span class="badge badge-success">{{ buckets.paid | length }}</span></a>
+  </div>
+
+  <div data-tab-panel="overdue">
+    {% if buckets.overdue %}{{ payment_table(buckets.overdue) }}
+    {% else %}<div class="card-body"><p class="muted mb-0">No overdue payments.</p></div>{% endif %}
+  </div>
+  <div class="hidden" data-tab-panel="upcoming">
+    {% if buckets.upcoming %}{{ payment_table(buckets.upcoming) }}
+    {% else %}<div class="card-body"><p class="muted mb-0">No payments due within {{ reminder_days }} days.</p></div>{% endif %}
+  </div>
+  <div class="hidden" data-tab-panel="pending">
+    {% if buckets.pending %}{{ payment_table(buckets.pending) }}
+    {% else %}<div class="card-body"><p class="muted mb-0">Nothing pending beyond the reminder window.</p></div>{% endif %}
+  </div>
+  <div class="hidden" data-tab-panel="paid">
+    {% if buckets.paid %}{{ payment_table(buckets.paid) }}
+    {% else %}<div class="card-body"><p class="muted mb-0">No settled payments yet.</p></div>{% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  if (!window.Chart) return;
+  var money = function (v) {
+    return '₱' + Number(v || 0).toLocaleString('en-PH', { maximumFractionDigits: 0 });
+  };
+
+  var trend = {{ trend | tojson }};
+  var trendEl = document.getElementById('collTrend');
+  if (trendEl) {
+    new Chart(trendEl, {
+      type: 'bar',
+      data: {
+        labels: trend.map(function (t) { return t.label; }),
+        datasets: [
+          { label: 'Billed', data: trend.map(function (t) { return t.billed; }), backgroundColor: '#cbd5e1', borderRadius: 4 },
+          { label: 'Collected', data: trend.map(function (t) { return t.collected; }), backgroundColor: '#1f7a52', borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: { callbacks: { label: function (c) { return c.dataset.label + ': ' + money(c.parsed.y); } } }
+        },
+        scales: { y: { beginAtZero: true, ticks: { callback: function (v) { return money(v); } } } }
+      }
+    });
+  }
+
+  var breakdownEl = document.getElementById('collBreakdown');
+  if (breakdownEl) {
+    new Chart(breakdownEl, {
+      type: 'doughnut',
+      data: {
+        labels: ['Collected', 'Outstanding'],
+        datasets: [{ data: [{{ summary.collected | tojson }}, {{ summary.outstanding | tojson }}], backgroundColor: ['#1f7a52', '#e0aa42'], borderWidth: 0 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '62%',
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: { callbacks: { label: function (c) { return c.label + ': ' + money(c.parsed); } } }
+        }
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

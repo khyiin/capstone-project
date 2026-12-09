@@ -228,42 +228,6 @@
 </div>
 
 {# ═══════════════════════════════════════════════════════════════
-   SECTION 4 — Amenities overlap visual
-   ═══════════════════════════════════════════════════════════════ #}
-{% if all_amenities %}
-<div class="card mb-4">
-  <div class="card-header">
-    <h3>{{ icon('sparkles', 'icon') }} Amenities breakdown</h3>
-    <span class="muted" style="font-size:.78rem">{{ all_amenities | length }} unique amenity(ies) across selected properties</span>
-  </div>
-  <div class="card-body" style="padding:.75rem 1rem">
-    <div class="cmp-amen-grid" style="--cmp-cols:{{ n }}">
-      {# Column headers #}
-      <div class="cmp-amen-label-head"></div>
-      {% for it in items %}
-      <div class="cmp-amen-prop-head">{{ it.property.name }}</div>
-      {% endfor %}
-      {# Amenity rows #}
-      {% for amenity in all_amenities %}
-      <div class="cmp-amen-row-label">{{ amenity }}</div>
-      {% for it in items %}
-        {% if amenity in it.amenities %}
-        <div class="cmp-amen-cell cmp-amen-cell--yes" title="{{ it.property.name }} has {{ amenity }}">
-          {{ icon('check-circle-2', 'icon icon-sm') }}
-        </div>
-        {% else %}
-        <div class="cmp-amen-cell cmp-amen-cell--no" title="{{ it.property.name }} does not have {{ amenity }}">
-          {{ icon('minus', 'icon icon-sm') }}
-        </div>
-        {% endif %}
-      {% endfor %}
-      {% endfor %}
-    </div>
-  </div>
-</div>
-{% endif %}
-
-{# ═══════════════════════════════════════════════════════════════
    SECTION 5 — Detailed comparison table
    ═══════════════════════════════════════════════════════════════ #}
 <div class="card mb-4">

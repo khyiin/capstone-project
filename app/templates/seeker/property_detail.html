@@ -240,16 +240,16 @@
             <div class="field mb-2">
               <label class="label">Number of occupants</label>
               <input class="input" type="number" name="occupants" value="{{ form.occupants.data or 1 }}" min="1" max="{{ room.open_slots }}">
-              <div class="help">This room has {{ room.open_slots }} of {{ room.capacity }} slot(s) open. You can request up to {{ room.open_slots }}.</div>
+              {% if form.occupants.errors %}<div class="errors">{% for e in form.occupants.errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
             </div>
             <div class="field mb-2">
               <label class="label">Length of stay</label>
-              <input class="input" type="text" name="stay_duration_months" value="{{ form.stay_duration_months.data or '' }}" placeholder="e.g. 6 months, 1 year, 18 months" autocomplete="off">
-              <div class="help">Type how long you plan to stay &mdash; for example 6 months, 1 year, or 18 months.</div>
+              <input class="input" type="text" name="stay_duration_months" value="{{ form.stay_duration_months.data or '' }}" autocomplete="off">
+              {% if form.stay_duration_months.errors %}<div class="errors">{% for e in form.stay_duration_months.errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
             </div>
-            {{ render_field(form.move_in_date, min_value=today.isoformat(), help='Choose today or a later date.') }}
-            {{ render_field(form.contact_phone, placeholder='e.g. 0917 000 0000') }}
-            {{ render_field(form.message, placeholder='Anything the owner should know?') }}
+            {{ render_field(form.move_in_date, min_value=today.isoformat()) }}
+            {{ render_field(form.contact_phone) }}
+            {{ render_field(form.message) }}
             <button class="btn btn-block" type="submit">{{ icon('send', 'icon icon-sm') }} Send reservation request</button>
           </form>
           {% endif %}
